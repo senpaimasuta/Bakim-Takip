@@ -140,21 +140,25 @@ function secimGoster() {
   if (d) { d.hidden = !h || !n; $(".secim-yazi", d).textContent = `Seçilenleri Toplu Sil (${n})`; }
 }
 
-const sozlesmeListesi = (l, bos) => `<section class="kart tablo">${liste("sozlesme", ["Sözleşme No", "İş Türü / Firma", "Dönem", "Tutar / Ödenen / Kalan", "Dosya", ">İşlem"], l.map(s => {
+const giderSatir = (ad, y, t) => `<div class="kucuk">${ad}: ${y ? `<b class="yesil-yazi">${tl(t)}</b>` : `<span class="soluk">Yatırılmadı</span>`}</div>`;
+const sozlesmeListesi = (l, bos) => `<section class="kart tablo">${liste("sozlesme", ["Sözleşme No", "İş Türü / Firma", "Dönem", "Tutar / Ödenen / Kalan", "Karar Pulu / Harç", "Dosya", ">İşlem"], l.map(s => {
   const g = s.aylar.filter(a => a.durum === "gecikti").length;
   return { id: s.id, h: `<td><a class="no" href="#/sozlesme/${s.id}">${e(s.no)}</a></td><td>${isRozet(s.is_turu)}<br><b>${e(firma(s.firma_id).ad)}</b></td>
   <td class="dar-hucre">${ayAdi(s.baslangic)} → ${ayAdi(s.bitis)}<small>Tarih: ${tarih(s.tarih)}</small><small>Bakım: ${yapilan(s)} / ${s.aylar.length}${g ? ` <span class="kirmizi">! ${g} gecikti</span>` : ""}</small></td>
-  <td class="para-h"><b>${s.bedel ? tl(s.bedel) : "Bedel girilmedi"}</b><small class="yesil-yazi">Ödenen: ${tl(s.odenen)}</small>${s.bedel ? `<small class="sari-yazi">Kalan: ${kalanBorc(s)}</small>` : ""}</td><td>${dosyaHucre(dosyalari("sozlesme", s.id))}</td>
+  <td class="para-h"><b>${s.bedel ? tl(s.bedel) : "Bedel girilmedi"}</b><small class="yesil-yazi">Ödenen: ${tl(s.odenen)}</small>${s.bedel ? `<small class="sari-yazi">Kalan: ${kalanBorc(s)}</small>` : ""}</td><td class="dar-hucre">${giderSatir("Pul", s.pul_yatti, s.pul_tutar)}${giderSatir("Harç", s.harc_yatti, s.harc_tutar)}</td><td>${dosyaHucre(dosyalari("sozlesme", s.id))}</td>
   <td class="sag">${simgeDugme(`data-odeme-yeni="${s.id}"`, "cuzdan", "Ödeme ekle", "y")}${simgeDugme(`data-yenile="${s.id}"`, "yenile", "Yeni dönem için yenile")}${simgeDugme(`data-sozlesme="${s.id}"`, "kalem", "Düzenle")}${simgeDugme(`data-sil="sozlesme|${s.id}"`, "cop", "Sil", "k")}</td>` };
 }), bos)}</section>`;
 
-/** Karar pulu, harç ve ödemeler: firma ekranında ve sözleşme sayfasında aynı */
-function maliBolum(s) {
-  const kalan = s.bedel - s.odenen;
+/** Karar pulu ve harç: yalnız sözleşme sayfasında */
+function giderBolum(s) {
   const gider = (ad, y, t, g) => `<div><span>${ad}</span><b>${y ? tl(t) : "Yatırılmadı"}</b>${y && g ? `<span>${tarih(g)}</span>` : ""}</div>`;
   return `<div class="ust"><h2>Karar pulu ve harç</h2><button class="ufak" data-gider="${s.id}">Düzenle</button></div>
-  <div class="rakamlar">${gider("Sözleşme karar pulu", s.pul_yatti, s.pul_tutar, s.pul_tarih)}${gider("Sözleşme harcı", s.harc_yatti, s.harc_tutar, s.harc_tarih)}</div>
-  <div class="ust" style="margin-top:22px"><h2>Ödeme durumu</h2><div class="dugmeler"><a class="dugme ufak" href="#/odemeler" data-odeme-git="${s.firma_id}">Ödemeleri aç (${s.odeme_sayisi})</a><button class="ufak" data-odeme-yeni="${s.id}">Ödeme ekle</button></div></div>
+  <div class="rakamlar">${gider("Sözleşme karar pulu", s.pul_yatti, s.pul_tutar, s.pul_tarih)}${gider("Sözleşme harcı", s.harc_yatti, s.harc_tutar, s.harc_tarih)}</div>`;
+}
+/** Ödeme durumu: firma ekranında ve sözleşme sayfasında aynı */
+function odemeBolum(s) {
+  const kalan = s.bedel - s.odenen;
+  return `<div class="ust"><h2>Ödeme durumu</h2><div class="dugmeler"><a class="dugme ufak" href="#/odemeler" data-odeme-git="${s.firma_id}">Ödemeleri aç (${s.odeme_sayisi})</a><button class="ufak" data-odeme-yeni="${s.id}">Ödeme ekle</button></div></div>
   <div class="rakamlar"><div><span>Sözleşme bedeli</span><b>${tl(s.bedel)}</b></div><div><span>Ödenen</span><b>${tl(s.odenen)}</b></div><div><span>${kalan < 0 ? "Fazla ödenen" : "Kalan"}</span><b>${tl(Math.abs(kalan))}</b></div><div><span>Ödeme sayısı</span><b>${s.odeme_sayisi}</b></div></div>`;
 }
 
@@ -233,18 +237,13 @@ function sozlesmeSayfasi(id) {
   return { b: s.no, a: `${ISLER[s.is_turu]} Bakım & Onarım, ${f.ad}`, h: `<div class="arac"><div class="dugmeler">${isRozet(s.is_turu)}<a href="#/firma/${f.id}">${e(f.ad)}</a>${arsivde(s) ? '<span class="durum">Arşivde</span>' : ""}</div><div class="dugmeler"><button data-yenile="${s.id}">${ik("yenile")}Yeni dönem için yenile</button><button class="birincil" data-sozlesme="${s.id}">${ik("kalem")}Sözleşmeyi Düzenle</button></div></div>
   <section class="kart"><dl class="bilgi"><div><dt>Sözleşme tarihi</dt><dd>${tarih(s.tarih)}</dd></div><div><dt>Dönem</dt><dd>${donem(s)}</dd></div><div><dt>Görüşülecek kişi</dt><dd>${e([f.yetkili_ad, f.yetkili_tel || f.telefon].filter(Boolean).join(", ")) || "Girilmedi"}</dd></div><div><dt>Sözleşme dosyaları</dt><dd>${dosyaHucre(dosyalari("sozlesme", s.id))}</dd></div>${s.notlar ? `<div><dt>Notlar</dt><dd>${e(s.notlar)}</dd></div>` : ""}</dl></section>
   <section class="kart"><div class="ust"><h2>Aylık Bakımlar</h2><a class="kucuk" href="#/is/${s.is_turu}">Ayrıntılı liste</a></div>${cizelge(s)}</section>
-  <section class="kart">${maliBolum(s)}</section>` };
+  <section class="kart">${giderBolum(s)}</section>
+  <section class="kart">${odemeBolum(s)}</section>` };
 }
 
-/** Firmanın süren ve başlayacak sözleşmeleri; hepsi bittiyse sonuncusu. Karar pulu ve harç bunlara yazılır. */
-function maliSozlesmeler(id) {
-  const l = V.sozlesme.filter(s => s.firma_id === id), g = l.filter(s => !arsivde(s));
-  return g.length ? g : l.slice(0, 1);
-}
 function firmalar() {
-  const giderHucre = (f, k) => { const l = maliSozlesmeler(f.id); return l.map(s => `${l.length > 1 ? `<small>${e(s.no)}</small>` : ""}<span class="durum ${s[k + "_yatti"] ? "yapildi" : ""}">${s[k + "_yatti"] ? `Evet • ${tl(s[k + "_tutar"])}` : "Hayır"}</span>`).join("<br>") || `<span class="soluk">Sözleşme yok</span>`; };
-  return { b: "Firmalar & Mali Bilgiler", a: "Yüklenici firma bilgileri, VKN/TCKN ve karar pulu/harç takibi",
-    h: arac(`<button class="birincil" data-firma="0">${ik("arti")}Yeni Firma Ekle</button>`) + `<section class="kart tablo">${liste("firma", ["Firma Adı", "VKN / TCKN", "Yetkili / İletişim", "Karar Pulu", "Sözleşme Harcı", ">İşlem"], V.firma.map(f => ({ id: f.id, h: `<td><a href="#/firma/${f.id}"><b>${e(f.ad)}</b></a><small>${e([f.no, f.telefon, f.eposta].filter(Boolean).join(" • "))}</small></td><td><span class="kimlik">${f.kimlik_turu}: ${e(f.kimlik_no)}</span></td><td>${e(f.yetkili_ad) || "-"}<small>${e(f.yetkili_tel)}</small></td><td>${giderHucre(f, "pul")}</td><td>${giderHucre(f, "harc")}</td><td class="sag">${simgeDugme(`data-firma="${f.id}"`, "kalem", "Düzenle")}${simgeDugme(`data-sil="firma|${f.id}"`, "cop", "Sil", "k")}</td>` })), 'Henüz firma kaydı bulunmuyor. "Yeni Firma Ekle" ile başlayabilirsiniz.')}</section>` };
+  return { b: "Firmalar", a: "Yüklenici firma bilgileri, VKN/TCKN ve iletişim",
+    h: arac(`<button class="birincil" data-firma="0">${ik("arti")}Yeni Firma Ekle</button>`) + `<section class="kart tablo">${liste("firma", ["Firma Adı", "VKN / TCKN", "Yetkili / İletişim", ">İşlem"], V.firma.map(f => ({ id: f.id, h: `<td><a href="#/firma/${f.id}"><b>${e(f.ad)}</b></a><small>${e([f.no, f.telefon, f.eposta].filter(Boolean).join(" • "))}</small></td><td><span class="kimlik">${f.kimlik_turu}: ${e(f.kimlik_no)}</span></td><td>${e(f.yetkili_ad) || "-"}<small>${e(f.yetkili_tel)}</small></td><td class="sag">${simgeDugme(`data-firma="${f.id}"`, "kalem", "Düzenle")}${simgeDugme(`data-sil="firma|${f.id}"`, "cop", "Sil", "k")}</td>` })), 'Henüz firma kaydı bulunmuyor. "Yeni Firma Ekle" ile başlayabilirsiniz.')}</section>` };
 }
 
 function firmaSayfasi(id) {
@@ -253,7 +252,7 @@ function firmaSayfasi(id) {
   const s = V.sozlesme.filter(x => x.firma_id === id), alan = (a, d) => `<div><dt>${a}</dt><dd>${e(d) || '<span class="soluk">Girilmedi</span>'}</dd></div>`;
   return { b: f.ad, a: `${f.no}, ${f.kimlik_turu} ${f.kimlik_no}`, h: `<div class="arac"><a class="kucuk" href="#/firmalar">Tüm firmalar</a><button class="birincil" data-firma="${f.id}">${ik("kalem")}Firma Bilgilerini Düzenle</button></div>
   <section class="kart"><dl class="bilgi">${f.kimlik_turu === "TCKN" ? alan("Doğum tarihi", tarih(f.dogum_tarihi)) : ""}${alan("Vergi dairesi", f.vergi_dairesi)}${alan("Telefon", f.telefon)}${alan("E-posta", f.eposta)}${alan("Görüşülecek kişi", [f.yetkili_ad, f.yetkili_gorev].filter(Boolean).join(", "))}${alan("Kişinin telefonu", f.yetkili_tel)}${alan("Adres", f.adres)}${f.notlar ? alan("Notlar", f.notlar) : ""}</dl></section>
-  ${s.length ? s.map(x => `<section class="kart"><div class="ust" style="border-bottom:1px solid var(--cizgi);padding-bottom:12px"><div class="dugmeler"><a class="no" href="#/sozlesme/${x.id}">${e(x.no)}</a>${isRozet(x.is_turu)}</div><span class="soluk kucuk">${donem(x)}</span></div>${maliBolum(x)}</section>`).join("") : `<section class="kart bos">Karar pulu, harç ve ödemeler sözleşmeye bağlıdır. Bu firmayla sözleşme girildiğinde burada görünür.</section>`}` };
+  ${s.length ? s.map(x => `<section class="kart"><div class="ust" style="border-bottom:1px solid var(--cizgi);padding-bottom:12px"><div class="dugmeler"><a class="no" href="#/sozlesme/${x.id}">${e(x.no)}</a>${isRozet(x.is_turu)}</div><span class="soluk kucuk">${donem(x)}</span></div>${odemeBolum(x)}</section>`).join("") : `<section class="kart bos">Bu firmayla henüz sözleşme yok. Sözleşme girildiğinde ödeme durumu burada görünür.</section>`}` };
 }
 
 // ---------- arşiv ----------
@@ -335,7 +334,7 @@ function ciz() {
   $("#menu").innerHTML = grup("Genel") + bag("", "pano", "Genel Bakış & Raporlar", !sayfa) + grup("Bakım Kalemleri (Aktif Sözleşmeler)")
     + (aktifKalemler().map(k => bag("is/" + k, SIMGE[k] ? k : "anahtar", `<span>${e(ISLER[k])} Bakım & Onarım</span>`, sayfa === "is" && a === k, gecikme.filter(x => x.is === k).length, isSinif(k))).join("") || `<p class="menu-not">Aktif sözleşme yok.</p>`)
     + `<button type="button" class="menu-ekle" data-kalem="0">${ik("arti")}Yeni Bakım Kalemi</button>`
-    + grup("Yönetim") + bag("firmalar", "bina", "Firmalar & Mali Bilgiler", sayfa.startsWith("firma")) + bag("sozlesmeler", "sozlesme", "Sözleşmeler & Evraklar", sayfa === "sozlesmeler" || (acik && !arsivde(acik))) + bag("bakimlar", "takvim", "Tüm Aylık Bakımlar", sayfa === "bakimlar")
+    + grup("Yönetim") + bag("firmalar", "bina", "Firmalar", sayfa.startsWith("firma")) + bag("sozlesmeler", "sozlesme", "Sözleşmeler & Evraklar", sayfa === "sozlesmeler" || (acik && !arsivde(acik))) + bag("bakimlar", "takvim", "Tüm Aylık Bakımlar", sayfa === "bakimlar")
     + bag("odemeler", "cuzdan", "Ödemeler (Parçalı Takip)", sayfa === "odemeler") + bag("arsiv", "arsiv", "Arşiv", sayfa === "arsiv" || (acik && arsivde(acik))) + bag("raporlar", "yazici", "Raporlar & Çıktı", sayfa === "raporlar");
   const yillar = tumYillar();
   if (!yillar.includes(yil)) yil = "";
@@ -404,22 +403,22 @@ function kalemFormu(id) {
     async (x, kid) => (await istek("/api/kalem", { id: kid || id || null, ad: x.ad.value })).id, { tamam: id ? "Bakım kaleminin adı değişti." : "Bakım kalemi eklendi." });
 }
 
-/** Karar pulu ve harç alanları; bir firmanın birden çok sözleşmesi olabildiği için adların sonunda sözleşme id'si var */
-const giderKutu = s => [["pul", "Sözleşme Karar Pulu Yatırıldı mı?", "Karar Pulu Tutarı (TL)"], ["harc", "Sözleşme Harcı Yatırıldı mı?", "Sözleşme Harcı Tutarı (TL)"]].map(([k, soru, tutar]) => { const y = s[k + "_yatti"]; return `<div class="panel" data-gider-alan="${k}_yatti_${s.id}">${secKutu(`${k}_yatti_${s.id}`, soru, secenek("", "Hayır", !y) + secenek("1", "Evet", y))}<div class="tutarlar" style="display:grid;gap:10px">${paraKutu(`${k}_tutar_${s.id}`, tutar, s[k + "_tutar"], { zorunlu: 1 })}${kutu(`${k}_tarih_${s.id}`, "Yatırıldığı Tarih", s[k + "_tarih"], { tur: "date" })}</div></div>`; }).join("");
+/** Karar pulu ve harç alanları */
+const giderKutu = s => [["pul", "Sözleşme Karar Pulu Yatırıldı mı?", "Karar Pulu Tutarı (TL)"], ["harc", "Sözleşme Harcı Yatırıldı mı?", "Sözleşme Harcı Tutarı (TL)"]].map(([k, soru, tutar]) => { const y = s[k + "_yatti"]; return `<div class="panel" data-gider-alan="${k}_yatti">${secKutu(`${k}_yatti`, soru, secenek("", "Hayır", !y) + secenek("1", "Evet", y))}<div class="tutarlar" style="display:grid;gap:10px">${paraKutu(`${k}_tutar`, tutar, s[k + "_tutar"], { zorunlu: 1 })}${kutu(`${k}_tarih`, "Yatırıldığı Tarih", s[k + "_tarih"], { tur: "date" })}</div></div>`; }).join("");
 function giderKur(x) { const g = () => $$("[data-gider-alan]", x).forEach(a => $(".tutarlar", a).hidden = !x[a.dataset.giderAlan].value); x.addEventListener("change", g); g(); }
-function giderOku(x, id) {
-  const v = { id };
+function giderOku(x) {
+  const v = {};
   for (const [k, ad] of [["pul", "Karar pulu tutarı"], ["harc", "Harç tutarı"]]) {
-    v[k + "_yatti"] = !!x[`${k}_yatti_${id}`].value;
+    v[k + "_yatti"] = !!x[k + "_yatti"].value;
     if (!v[k + "_yatti"]) continue;
-    v[k + "_tutar"] = paraOku(x, `${k}_tutar_${id}`, ad); v[k + "_tarih"] = x[`${k}_tarih_${id}`].value;
-    if (!v[k + "_tutar"]) { x[`${k}_tutar_${id}`].focus(); throw new Error(`${ad} girilmelidir.`); }
+    v[k + "_tutar"] = paraOku(x, k + "_tutar", ad); v[k + "_tarih"] = x[k + "_tarih"].value;
+    if (!v[k + "_tutar"]) { x[k + "_tutar"].focus(); throw new Error(`${ad} girilmelidir.`); }
   }
   return v;
 }
 
 function firmaFormu(id) {
-  const f = id ? firma(id) : { kimlik_turu: "VKN" }, mali = id ? maliSozlesmeler(id) : [];
+  const f = id ? firma(id) : { kimlik_turu: "VKN" };
   formAc(id ? "Firma Bilgilerini Düzenle" : "Yeni Firma Ekle",
     kutu("ad", "Firma Adı / Ünvanı", f.ad, { genis: 1, zorunlu: 1 }) +
     secKutu("kimlik_turu", "Vergi / Kimlik Tipi", secenek("VKN", "Vergi No (10 Hane)", f.kimlik_turu === "VKN") + secenek("TCKN", "TCKN (11 Hane - Şahıs Firması)", f.kimlik_turu === "TCKN"), { zorunlu: 1 }) +
@@ -429,17 +428,13 @@ function firmaFormu(id) {
     kutu("eposta", "E-posta Adresi", f.eposta) + kutu("yetkili_gorev", "Yetkili Kişinin Görevi", f.yetkili_gorev) +
     kutu("adres", "Adres", f.adres, { genis: 1, cok: 1 }) +
     kutu("yetkili_ad", "Görüşülecek Yetkili Kişi Adı", f.yetkili_ad) + kutu("yetkili_tel", "Yetkili Kişi Telefonu", f.yetkili_tel, { tur: "tel", ek: 'placeholder="05XX XXX XX XX"' }) +
-    `<div class="bolum"><h4>Mali Bilgiler & Damga / Harç Takibi</h4>${mali.map(s => `<small>${e(s.no)}, ${e(ISLER[s.is_turu])}, ${donem(s)}</small><div class="alanlar">${giderKutu(s)}</div>`).join("") || `<small>Karar pulu ve harç her yılın sözleşmesine ayrı yazılır. Bu firmaya sözleşme ekleyince burada girebilirsiniz.</small>`}</div>` +
     kutu("notlar", "Notlar", f.notlar, { genis: 1, cok: 1 }),
     async (x, kid) => {
-      const gider = mali.map(s => giderOku(x, s.id));      // tutar yanlışsa hiçbir şey kaydedilmeden durur
       const v = await istek("/api/firma", { id: kid || id || null, ...oku(x, "ad", "kimlik_turu", "kimlik_no", "dogum_tarihi", "vergi_dairesi", "telefon", "eposta", "adres", "yetkili_ad", "yetkili_gorev", "yetkili_tel", "notlar") });
-      for (const g of gider) await istek("/api/gider", g);
       return v.id;
     }, {
       tamam: id ? "Firma güncellendi." : "Yeni firma eklendi.",
       kur: x => {
-        giderKur(x);
         const g = () => {
           const tc = x.kimlik_turu.value === "TCKN", h = tc ? 11 : 10, no = x.kimlik_no, n = $("#n-kimlik_no", x);
           no.value = no.value.replace(/\D/g, "").slice(0, h);
@@ -464,21 +459,25 @@ function sozlesmeFormu(is, id, kaynak) {
     kutu("tarih", "Sözleşme Tarihi", s.tarih, { tur: "date", zorunlu: 1 }) + paraKutu("bedel", "Toplam Sözleşme Tutarı (TL)", s.bedel) +
     kutu("baslangic", "Başlangıç (Ay/Yıl)", s.baslangic, { tur: "month", zorunlu: 1 }) + kutu("bitis", "Bitiş (Ay/Yıl)", s.bitis, { tur: "month", zorunlu: 1 }) +
     (id ? "" : `<p class="bilgi-kutu">Başlangıçtan bitişe kadar <strong>her ay için bakım satırı otomatik oluşur</strong>.</p>`) +
+    `<div class="bolum"><h4>Karar Pulu ve Sözleşme Harcı</h4><div class="alanlar">${giderKutu(s)}</div></div>` +
     dosyaKutu("sozlesme", id) + kutu("notlar", "Notlar", s.notlar, { genis: 1, cok: 1 }),
     async (x, kid) => {
       if (!x.firma_id.value) { x.firma_id.focus(); throw new Error("Firma seçin."); }
       if (!x.no.value.trim()) { x.no.focus(); throw new Error("Sözleşme no girin."); }
-      return (await istek("/api/sozlesme", { id: kid || id || null, no: x.no.value, is_turu: x.is_turu.value, firma_id: +x.firma_id.value, tarih: x.tarih.value, baslangic: x.baslangic.value, bitis: x.bitis.value, bedel: paraOku(x, "bedel", "Sözleşme tutarı"), notlar: x.notlar.value })).id;
+      return (await istek("/api/sozlesme", { id: kid || id || null, no: x.no.value, is_turu: x.is_turu.value, firma_id: +x.firma_id.value, tarih: x.tarih.value, baslangic: x.baslangic.value, bitis: x.bitis.value, bedel: paraOku(x, "bedel", "Sözleşme tutarı"), notlar: x.notlar.value, ...giderOku(x) })).id;
     },
     {
       dosyaTur: "sozlesme", tamam: id ? "Sözleşme güncellendi." : "Sözleşme kaydedildi, aylık bakım satırları oluştu.",
-      kur: x => x.baslangic.addEventListener("change", () => { if (x.baslangic.value) x.bitis.value = ayEkle(x.baslangic.value, 11); })   // yıllık sözleşme: bitiş kendiliğinden 12. ay
+      kur: x => {
+        giderKur(x);
+        x.baslangic.addEventListener("change", () => { if (x.baslangic.value) x.bitis.value = ayEkle(x.baslangic.value, 11); });   // yıllık sözleşme: bitiş kendiliğinden 12. ay
+      }
     });
 }
 
 function giderFormu(id) {
   const s = sozlesme(id);
-  formAc(`${e(s.no)} Karar Pulu ve Harç`, giderKutu(s), async x => (await istek("/api/gider", giderOku(x, id))).id, { kur: giderKur });
+  formAc(`${e(s.no)} Karar Pulu ve Harç`, giderKutu(s), async x => (await istek("/api/gider", { id, ...giderOku(x) })).id, { kur: giderKur });
 }
 
 /** sid ve ay verilirse o ayın kaydı; verilmezse sözleşmesi ve ayı seçilen yeni kayıt */
