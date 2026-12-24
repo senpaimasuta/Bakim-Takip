@@ -17,12 +17,15 @@ import time
 import urllib.request
 from pathlib import Path
 
-SURUM = "1.8"
-YENILIKLER = ["Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
+import kurulum
+
+SURUM = "1.9"
+YENILIKLER = ["Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
+              "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
               "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.", "Her sayfada önceki sayfaya dönüş düğmesi var.",
               "Excel'den Aktar: atölye, fiyat, maliyet, ihale ve telefon dosyalarını program kendisi okur."]
 KAYNAK = os.environ.get("BAKIM_GUNCELLEME") or "https://raw.githubusercontent.com/senpaimasuta/Bakim-Takip/main/"  # değişken yalnız testte
-EXE = "Bakim-Takip-Kurulum.exe"
+EXE = "Bakim-Takip-Kurulum.exe"  # depodaki ad; eski sürümler de bunu arar, değiştirilmemeli
 GECICI = Path(tempfile.gettempdir()) / "bakim-takip-guncelleme"
 EN_BUYUK = 100 * 1024 * 1024
 ARALIK = 3600  # saniye; iki denetim arası
@@ -135,7 +138,13 @@ def yerine_koy(hedef, bekle=60):
                 time.sleep(0.5)
     except OSError:
         gecici.unlink(missing_ok=True)
-        ctypes.windll.user32.MessageBoxW(0, "Güncelleme tamamlanamadı. Eski sürüm ve kayıtlarınız duruyor.", "Bakım ve Onarım Takip", 0x10030)
+        ctypes.windll.user32.MessageBoxW(0, "Güncelleme tamamlanamadı. Eski sürüm ve kayıtlarınız duruyor.", "İşyurdu Satın Alma", 0x10030)
+    else:
+        if kurulum.eski_kurulum(hedef):
+            try:
+                hedef = kurulum.kur(sys.executable)[0]
+            except OSError:  # yeni ada geçilemedi; program taşınmış ya da taşınmamış klasöründen açılır
+                hedef = next((y for y in (hedef, kurulum.yerler()[1], kurulum.yerler()[0] / hedef.name) if y.exists()), hedef)
     subprocess.Popen([str(hedef), "--guncellendi"], cwd=hedef.parent, env=ortam())
 
 

@@ -25,7 +25,7 @@ def pencere_ac(adres):
         for alt in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
             yol = Path(kok or "") / alt
             if kok and yol.exists():
-                subprocess.Popen([str(yol), f"--app={adres}", "--window-size=1360,860"])
+                subprocess.Popen([str(yol), f"--app={adres}", "--window-size=1360,860"], cwd=os.environ.get("SystemRoot"))  # tarayıcı program klasörünü kilitlemesin
                 return
     webbrowser.open(adres)
 
@@ -82,4 +82,4 @@ if __name__ == "__main__":
             raise
         ctypes.windll.user32.MessageBoxW(
             0, "Program açılamadı.\n\nProgramı yazma izniniz olan bir klasöre (örneğin Belgeler) koyup tekrar deneyin.\n\n"
-            + traceback.format_exc()[-700:], "Bakım ve Onarım Takibi", 0x10)
+            + traceback.format_exc()[-700:], "İşyurdu Satın Alma", 0x10)

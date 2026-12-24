@@ -1,8 +1,9 @@
 {
- "surum": "1.8",
- "boyut": 10163229,
- "sha256": "517bde32d7607f24c93a21c6605cc7b0670aaa3ed76767ad7b6f43bf5ed8f497",
+ "surum": "1.9",
+ "boyut": 10163468,
+ "sha256": "74ac9a89bbccc9854426bb40c5f0aa1f4fee1669bf50b7c7de6ec2264b2c6d94",
  "yenilikler": [
+  "Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
   "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
   "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.",
   "Her sayfada önceki sayfaya dönüş düğmesi var.",

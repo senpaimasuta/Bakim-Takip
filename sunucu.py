@@ -624,7 +624,7 @@ class Istek(BaseHTTPRequestHandler):
             govde = isyurdu.excel(s.get("tur", ""))
             return self.indir(govde, f"{isyurdu.EXCEL_ADI[s['tur']]} {date.today():%d.%m.%Y}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if u.path == "/api/yedek":
-            return self.indir(tam_yedek(), f"Bakım Takip Yedek {datetime.now():%Y-%m-%d %H%M}.zip", "application/zip")
+            return self.indir(tam_yedek(), f"İşyurdu Satın Alma Yedek {datetime.now():%Y-%m-%d %H%M}.zip", "application/zip")
         m = re.fullmatch(r"/dosya/(\d+)", u.path)
         if m:
             with closing(baglan()) as b:

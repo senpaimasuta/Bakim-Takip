@@ -5,7 +5,7 @@ Kayıtları bilgisayarda tutan, internetsiz de çalışan Windows programı.
 - **Sözleşmeler:** yıllık bakım ve onarım sözleşmeleri, aylık bakım takibi, geciken bakım uyarısı, evrak saklama, parçalı ödemeler, arşiv ve yazdırılabilir hesap özeti.
 - **Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi:** elle girilir ya da Excel dosyalarından aktarılır.
 
-Programın eski adı Bakım ve Onarım Takip'ti; dosya ve klasör adları aynı kaldı.
+Programın eski adı Bakım ve Onarım Takip'ti. Kurulum dosyasının bu depodaki adı aynı kaldı, çünkü eski sürümler güncellemeyi bu adla arar.
 
 ## Kurulum
 
@@ -26,6 +26,6 @@ py -3.12 -m venv .venv
 .\derle.ps1
 ```
 
-`derle.ps1`, masaüstündeki `Bakım Takip` klasörüne programı, masaüstüne de kurulum dosyasını koyar. Klasörün önceden var olması gerekir. Yeni sürümde `guncelle.py` içindeki `SURUM` artırılır; exe ile `surum.json` depoya **aynı kayıtta** yüklenir.
+`derle.ps1`, masaüstündeki `İşyurdu Satın Alma` klasörüne programı, masaüstüne de kurulum dosyasını koyar. Klasörün önceden var olması gerekir. Yeni sürümde `guncelle.py` içindeki `SURUM` artırılır; exe ile `surum.json` depoya **aynı kayıtta** yüklenir.
 
 Simgeler: [Lucide](https://lucide.dev) (ISC lisansı).
