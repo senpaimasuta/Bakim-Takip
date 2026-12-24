@@ -1,0 +1,229 @@
+"use strict";
+// İşyurdu bölümleri. app.js'ten önce yüklenir; ortak işlevler (e, tl, liste, formAc...) yalnız çağrılınca kullanılır.
+
+/** İşyurdu bölümleri; ana menüdeki kartlar ve sol menü buradan çizilir. alt: aynı bölümün öbür sayfaları */
+const BOLUM = [
+  { h: "atolyeler", alt: ["atolye", "fiyatlar"], simge: "bina", ad: "Atölyeler & Fiyatlar", not: "Atölye şefleri, yedek görevliler ve satış fiyatları", sayi: () => `${V.atolye.length} atölye, ${V.urun.length} fiyat` },
+  { h: "maliyetler", alt: ["maliyet"], simge: "para", ad: "Maliyetler", not: "Ürün maliyet hesapları ve imzalı çıktısı", sayi: () => `${V.maliyet.length} maliyet hesabı` },
+  { h: "ihaleler", alt: ["ihale"], simge: "kasa", ad: "İhaleler & Alımlar", not: "İhaleler, sözleşme tutarları ve mal teslimi", sayi: () => `${V.ihale.length} ihale`,
+    uyari: () => { const n = V.ihale.filter(i => i.teslimler.some(t => !t.alindi && t.tarih < V.bugun)).length; return n && `${n} ihalede teslim tarihi geçti`; } },
+  { h: "rehber", alt: [], simge: "telefon", ad: "Telefon Rehberi", not: "Firma, personel ve kurum telefonları", sayi: () => `${V.rehber.length} kayıt` },
+  { h: "genel", alt: ["is", "firmalar", "firma", "sozlesmeler", "sozlesme", "bakimlar", "odemeler", "arsiv", "raporlar"], simge: "sozlesme", ad: "Sözleşmeler", not: "Bakım ve onarım sözleşmeleri, aylık bakımlar, firmalar ve ödemeler", sayi: () => `${V.sozlesme.filter(s => !arsivde(s)).length} aktif sözleşme`,
+    uyari: () => { const n = uyarilar().filter(x => x.sira === 0).length; return n && `${n} geciken bakım`; } },
+  { h: "aktar", alt: [], simge: "excel", ad: "Excel'den Aktar", not: "Hazır Excel dosyalarındaki bilgileri programa ekler", sayi: () => "" },
+];
+const anaMenu = () => ({ b: "Ana Menü", a: "Çalışmak istediğiniz bölümü seçin", h: `<div class="uclu">${BOLUM.map(m => { const u = m.uyari?.(); return `<a class="kart ana-kart" href="#/${m.h}"><div><i>${ik(m.simge)}</i>${ik("ok")}</div><h2>${m.ad}</h2><p>${m.not}</p><small><b>${m.sayi()}</b>${u ? `<span class="sari-yazi">${u}</span>` : ""}</small></a>`; }).join("")}</div>` });
+const EK_SIL = {                    // silme onayında görünen ad
+  rehber: k => k.ad, atolye: k => k.ad, urun: k => k.ad, maliyet: k => `${k.yil} ${k.ad}`, ihale: k => k.kisim || k.ad,
+};
+const KURUM_ADI = "Sinop E Tipi Kapalı ve Açık Ceza İnfaz Kurumu İşyurdu Müdürlüğü";
+const bulK = (tur, id) => V[tur].find(k => k.id === +id);
+const topla = (l, f) => l.reduce((n, x) => n + f(x), 0);
+const ekArac = (sol, tur) => `<div class="arac ekran"><div class="dugmeler">${sol}${silDugme}</div><a class="dugme excel" href="/api/liste?tur=${tur}" download>${ik("excel")}Excel'e Aktar</a></div>`;
+const ekDugme = (tur, id, ad, simge = "arti", sinif = "birincil") => `<button class="${sinif}" data-ek="${tur}|${id}">${ik(simge)}${ad}</button>`;
+const islem = (tur, id, ek = "") => `<td class="sag">${ek}${simgeDugme(`data-ek="${tur}|${id}"`, "kalem", "Düzenle")}${simgeDugme(`data-sil="${tur}|${id}"`, "cop", "Sil", "k")}</td>`;
+const ciktiBas = (baslik, alt) => `<header><img src="/logo.png" alt="İşyurtları Kurumu logosu" width="84" height="84"><div><p>${KURUM_ADI}</p><h2>${baslik}</h2><p class="soluk">${alt}</p></div><img src="/bayrak.svg" alt="Türk bayrağı" width="84" height="56"></header>`;
+const bosAktar = ad => `Henüz ${ad} yok. Elle ekleyebilir ya da <a href="#/aktar">Excel'den aktarabilirsiniz</a>.`;
+
+// ---------- arama ----------
+const ekAra = { rehber: "", ihale: "" };
+let rehberGrup = "";
+const araKutu = (tur, ipucu, ek = "") => `<section class="kart"><div class="suzgec"><div class="alan" style="flex:1 1 320px"><label for="ara-${tur}">Ara</label><input id="ara-${tur}" type="search" data-ekara="${tur}" value="${e(ekAra[tur])}" placeholder="${ipucu}" autocomplete="off"></div>${ek}</div></section><div id="ek-sonuc">${EK_SONUC[tur]()}</div>`;
+/** Yazılan her kelime kayıtta geçmeli; telefon ve numara boşluksuz da aranır */
+function uyar(tur, alanlar) {
+  const m = sade(alanlar.join(" ")), bitisik = m.replace(/\s/g, "");
+  return sade(ekAra[tur]).split(/\s+/).filter(Boolean).every(k => m.includes(k) || bitisik.includes(k));
+}
+const EK_SONUC = {
+  rehber() {
+    const l = V.rehber.filter(k => (!rehberGrup || k.grup === rehberGrup) && uyar("rehber", [k.ad, k.kurum, k.birim, k.yetkili, k.telefon, k.telefon2, k.dahili, k.eposta, k.vkn, k.tckn, k.notlar])).sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
+    return `<p class="soluk kucuk" role="status" style="margin-bottom:10px">${l.length} kayıt</p><section class="kart tablo">${liste("rehber", ["Ad", "Telefon", "Yetkili / E-posta", "Vergi No / TCKN", ">İşlem"], l.map(k => ({ id: k.id, h: `<td><b>${e(k.ad)}</b><small>${e([{ firma: "Firma", personel: "Personel", kurum: k.kurum || "Kurum" }[k.grup], k.birim].filter(Boolean).join(", "))}</small>${k.notlar ? `<small class="metin-hucre">${e(k.notlar)}</small>` : ""}</td>
+      <td class="dar-hucre">${[k.telefon, k.telefon2].filter(Boolean).map(e).join("<br>") || "-"}${k.dahili ? `<small>Dahili: ${e(k.dahili)}</small>` : ""}</td><td>${e(k.yetkili) || "-"}<small>${e(k.eposta)}</small></td>
+      <td>${k.vkn ? `<span class="kimlik">VKN: ${e(k.vkn)}</span> ` : ""}${k.tckn ? `<span class="kimlik">TCKN: ${e(k.tckn)}</span>` : ""}${k.dogum_tarihi ? `<small>Doğum: ${tarih(k.dogum_tarihi)}</small>` : ""}${k.vkn || k.tckn || k.dogum_tarihi ? "" : "-"}</td>
+      ${islem("rehber", k.id, k.grup === "firma" ? simgeDugme(`data-ek="firmayap|${k.id}"`, "bina", "Bakım firması olarak ekle", "y") : "")}` })), V.rehber.length ? "Aramanıza uyan kayıt yok." : bosAktar("kayıt"))}</section>`;
+  },
+  ihale() {
+    const l = V.ihale.filter(i => i.tarih.startsWith(yil) && uyar("ihale", [i.ad, i.ikn, i.kisim, i.firma, i.vkn, i.tckn, i.telefon, i.notlar, ...i.kalemler.map(k => k.ad)]));
+    return `<section class="kart tablo">${liste("ihale", ["İhale / Kısım", "Firma", "İhale Tarihi", ">Yaklaşık Maliyet", ">Sözleşme Tutarı", "Mal Teslimi", ">İşlem"], l.map(i => ({ id: i.id, h: `<td><a href="#/ihale/${i.id}"><b>${e(i.kisim || i.ad)}</b></a><small>${e([i.kisim && i.ad, i.ikn].filter(Boolean).join(", "))}</small></td>
+      <td>${e(i.firma) || "-"}<small>${e(i.telefon)}</small></td><td>${tarih(i.tarih)}</td><td class="sag para-h">${i.yaklasik ? tl(i.yaklasik) : "-"}</td><td class="sag para-h"><b>${tl(ihaleToplam(i))}</b></td>
+      <td class="dar-hucre">${i.teslimler.map(t => `<div>${teslimRozet(t)} <span class="kucuk">${tarih(t.tarih)}</span></div>`).join("") || "-"}</td>${islem("ihale", i.id)}` })), V.ihale.length ? "Bu seçime uyan ihale yok." : bosAktar("ihale"))}</section>
+      <p class="soluk kucuk" style="margin-top:10px">${l.length} kayıt. Sözleşme tutarı toplamı: <b>${tl(topla(l, ihaleToplam))}</b>, KDV hariç birim fiyatlardan hesaplanır.</p>`;
+  },
+};
+
+// ---------- sayfalar ----------
+const ihaleToplam = i => topla(i.kalemler, k => Math.round(k.miktar * k.fiyat));
+const maliyetToplam = m => topla(m.kalemler, k => k.tutar);
+function teslimRozet(t) {
+  const gun = Math.round((Date.parse(t.tarih) - Date.parse(V.bugun)) / 864e5);
+  return t.alindi ? `<span class="durum yapildi">✓ Teslim alındı</span>` : gun < 0 ? `<span class="durum bu_ay">Tarihi geçti</span>` : `<span class="durum gelecek">${gun ? `${gun} gün kaldı` : "Bugün"}</span>`;
+}
+/** Görevlinin adı rehberdeki personelle eşleşirse telefonu da görünür: "Ad SOYAD (İKM)" */
+function gorevli(m) {
+  if (!m) return `<span class="soluk">-</span>`;
+  const ad = sade(m.replace(/\(.*?\)/g, "")).trim(), k = V.rehber.find(r => r.grup === "personel" && sade(r.ad).trim() === ad);
+  return `${e(m)}${k?.telefon ? `<small>${e(k.telefon)}</small>` : ""}`;
+}
+
+const EK_SAYFA = {
+  rehber: () => ({ b: "Telefon Rehberi", a: "Firma, personel ve kurum telefonları", h: ekArac(ekDugme("rehber", 0, "Yeni Kayıt Ekle"), "rehber") + araKutu("rehber", "Ad, telefon, yetkili, vergi no",
+    `<div class="alan"><label for="rehber-grup">Grup</label><select id="rehber-grup">${[["", "Tümü"], ["firma", "Firmalar"], ["personel", "Personel"], ["kurum", "Kurumlar"]].map(([d, m]) => secenek(d, m, d === rehberGrup)).join("")}</select></div>`) }),
+
+  atolyeler: () => ({ b: "Atölyeler & Fiyatlar", a: "Atölye görevlileri ve satış fiyatları", h: ekArac(ekDugme("atolye", 0, "Yeni Atölye Ekle") + `<a class="dugme" href="#/fiyatlar">${ik("yazici")}Fiyat Listesi</a>`, "atolye") +
+    `<section class="kart tablo">${liste("atolye", ["Atölye", "Atölye Şefi", "1. Yedek", "2. Yedek", "Fiyatlar", ">İşlem"], V.atolye.map(a => { const n = V.urun.filter(u => u.atolye_id === a.id).length; return { id: a.id, h: `<td><a href="#/atolye/${a.id}"><b>${e(a.ad)}</b></a></td><td>${gorevli(a.sef)}</td><td>${gorevli(a.yedek1)}</td><td>${gorevli(a.yedek2)}</td><td><a class="dar-hucre" href="#/atolye/${a.id}">${n ? `${n} ürün` : "Fiyat ekle"}</a></td>${islem("atolye", a.id)}` }; }), bosAktar("atölye"))}</section>` }),
+
+  atolye(id) {
+    const a = bulK("atolye", id);
+    if (!a) return yok("Atölye");
+    return { b: a.ad, a: "Görevliler ve satış fiyatları", h: ekArac(ekDugme("urun", `0|${a.id}`, "Ürün / Hizmet Ekle") + ekDugme("atolye", a.id, "Atölyeyi Düzenle", "kalem", ""), "atolye") +
+      `<section class="kart"><dl class="bilgi"><div><dt>Atölye şefi</dt><dd>${gorevli(a.sef)}</dd></div><div><dt>1. yedek görevli</dt><dd>${gorevli(a.yedek1)}</dd></div><div><dt>2. yedek görevli</dt><dd>${gorevli(a.yedek2)}</dd></div>${a.notlar ? `<div><dt>Notlar</dt><dd>${e(a.notlar)}</dd></div>` : ""}</dl></section>
+      <section class="kart tablo">${liste("urun", ["Ürün / Hizmet", ">KDV Hariç", ">KDV", ">KDV Dahil", ">İşlem"], V.urun.filter(u => u.atolye_id === a.id).map(u => ({ id: u.id, h: `<td><b>${e(u.ad)}</b></td><td class="sag para-h">${tl(u.haric)}</td><td class="sag para-h">${tl(u.dahil - u.haric)}<small>%${u.kdv}</small></td><td class="sag para-h"><b>${tl(u.dahil)}</b></td>${islem("urun", u.id)}` })), "Bu atölyenin fiyatı girilmemiş.")}</section>` };
+  },
+
+  fiyatlar() {
+    const l = V.atolye.map(a => [a, V.urun.filter(u => u.atolye_id === a.id)]).filter(x => x[1].length);
+    return { b: "Fiyat Listesi", a: "Bütün atölyelerin satış fiyatları", h: `<div class="arac ekran"><button class="birincil" data-yazdir ${l.length ? "" : "disabled"}>${ik("yazici")}Çıktı Al</button><a class="kucuk" href="#/atolyeler">Atölyelere dön</a></div>
+      <section class="kart cikti">${l.length ? ciktiBas("Fiyat Listesi", `Düzenlenme tarihi: ${tarih(V.bugun)}`) + l.map(([a, u]) => `<section><h4>${e(a.ad)}</h4><div class="kaydir"><table class="esit"><thead><tr><th>Ürün / Hizmet</th><th class="sag">KDV hariç</th><th class="sag">KDV</th><th class="sag">KDV dahil</th></tr></thead><tbody>${u.map(x => `<tr><td>${e(x.ad)}</td><td class="sag">${tl(x.haric)}</td><td class="sag">%${x.kdv}</td><td class="sag"><b>${tl(x.dahil)}</b></td></tr>`).join("")}</tbody></table></div></section>`).join("") : `<div class="bos">Henüz fiyat girilmedi.</div>`}</section>` };
+  },
+
+  maliyetler: () => ({ b: "Maliyetler", a: "Ürün maliyet hesapları (KDV hariç)", yil: true, h: ekArac(ekDugme("maliyet", 0, "Yeni Maliyet Ekle"), "maliyet") +
+    `<section class="kart tablo">${liste("maliyet", ["Ürün", ">Toplam Maliyet", ">Talep Edilen", ">Önceki Yıl", ">Aradaki Fark", ">İşlem"], V.maliyet.filter(m => !yil || String(m.yil) === yil).map(m => ({ id: m.id, h: `<td><a href="#/maliyet/${m.id}"><b>${e(m.ad)}</b></a><small>${m.yil} yılı, ${m.kalemler.length} gider</small></td><td class="sag para-h"><b>${tl(maliyetToplam(m))}</b></td><td class="sag para-h">${tl(m.talep)}</td><td class="sag para-h">${m.onceki ? tl(m.onceki) : "-"}</td><td class="sag para-h">${m.onceki ? tl(m.talep - m.onceki) : "-"}</td>
+      ${islem("maliyet", m.id, simgeDugme(`data-ek="maliyetyeni|${m.id}"`, "yenile", "Sonraki yıl için kopyala", "y"))}` })), V.maliyet.length ? "Bu yıla ait maliyet yok." : bosAktar("maliyet"))}</section>` }),
+
+  maliyet(id) {
+    const m = bulK("maliyet", id);
+    if (!m) return yok("Maliyet");
+    const t = maliyetToplam(m), satir = (ad, k) => `<tr><td colspan="2">${ad}</td><td class="sag">${tl(k)}</td></tr>`;
+    return { b: `${m.yil} Yılı ${m.ad} Maliyeti`, a: "KDV hariç", h: `<div class="arac ekran"><div class="dugmeler"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button>${ekDugme("maliyetyeni", m.id, `${m.yil + 1} İçin Kopyala`, "yenile", "")}${ekDugme("maliyet", m.id, "Düzenle", "kalem", "")}</div><a class="kucuk" href="#/maliyetler">Tüm maliyetler</a></div>
+      <section class="kart cikti maliyet-cikti">${ciktiBas(`${m.yil} Yılı ${e(m.ad)} Maliyeti`, "KDV hariç")}<div class="kaydir"><table><thead><tr><th>Gider</th><th>Not</th><th class="sag">Tutar</th></tr></thead><tbody>${m.kalemler.map(k => `<tr><td>${e(k.ad)}</td><td>${e(k.not)}</td><td class="sag">${tl(k.tutar)}</td></tr>`).join("")}</tbody>
+      <tfoot>${satir("Toplam maliyet", t)}${satir("Talep edilen", m.talep)}${m.onceki ? satir(`${m.yil - 1} yılı fiyatı`, m.onceki) + satir("Aradaki fark", m.talep - m.onceki) : ""}</tfoot></table></div>
+      <p class="ekran soluk kucuk" style="margin-top:10px">Talep edilen fiyat, toplam maliyetten ${tl(Math.abs(m.talep - t))} ${m.talep < t ? "düşük" : "yüksek"}.</p>${m.notlar ? `<p style="margin-top:10px">${e(m.notlar)}</p>` : ""}
+      ${m.imzalar.length ? `<div class="imzalar">${m.imzalar.map(i => `<div><b>${e(i.ad)}</b>${e(i.gorev)}</div>`).join("")}</div>` : ""}</section>` };
+  },
+
+  ihaleler: () => ({ b: "İhaleler & Alımlar", a: "İhale, sözleşme ve mal teslim takibi", yil: true, h: ekArac(ekDugme("ihale", 0, "Yeni İhale Ekle"), "ihale") + araKutu("ihale", "Firma, ihale kayıt no, malzeme") }),
+
+  ihale(id) {
+    const i = bulK("ihale", id);
+    if (!i) return yok("İhale");
+    const t = ihaleToplam(i), alan = (a, d) => `<div><dt>${a}</dt><dd>${d || '<span class="soluk">Girilmedi</span>'}</dd></div>`;
+    return { b: i.kisim || i.ad, a: [i.kisim && i.ad, i.ikn].filter(Boolean).join(", "), h: `<div class="arac"><a class="kucuk" href="#/ihaleler">Tüm ihaleler</a>${ekDugme("ihale", i.id, "İhaleyi Düzenle", "kalem")}</div>
+      <section class="kart"><dl class="bilgi">${alan("Firma", e(i.firma))}${alan("Vergi No / TCKN", e([i.vkn, i.tckn].filter(Boolean).join(" / ")))}${alan("Telefon", e(i.telefon))}${alan("İhale tarihi", tarih(i.tarih))}${alan("Sözleşme tarihi", tarih(i.sozlesme_tarihi))}${alan("Harç ve karar pulu", i.pul_harc ? '<span class="durum yapildi">✓ Tahsil edildi</span>' : '<span class="durum bu_ay">Tahsil edilmedi</span>')}${i.notlar ? alan("Notlar", e(i.notlar)) : ""}</dl></section>
+      <section class="kart"><div class="rakamlar"><div><span>Yaklaşık maliyet</span><b>${tl(i.yaklasik)}</b></div><div><span>Sözleşme tutarı</span><b>${tl(t)}</b></div>${i.yaklasik ? `<div><span>Yaklaşık maliyete oranı</span><b>%${(t / i.yaklasik * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</b></div>` : ""}</div></section>
+      <section class="kart tablo"><h2 class="tablo-bas">Kalemler</h2><div class="kaydir"><table><thead><tr><th>Cinsi</th><th class="sag">Miktar</th><th class="sag">Birim Fiyat</th><th class="sag">Toplam</th></tr></thead><tbody>${i.kalemler.map(k => `<tr><td><b>${e(k.ad)}</b></td><td class="sag">${k.miktar.toLocaleString("tr-TR")}</td><td class="sag para-h">${tl(k.fiyat)}</td><td class="sag para-h">${tl(Math.round(k.miktar * k.fiyat))}</td></tr>`).join("") || `<tr><td class="bos" colspan="4">Kalem girilmedi.</td></tr>`}</tbody><tfoot><tr><td colspan="3">Toplam</td><td class="sag para-h">${tl(t)}</td></tr></tfoot></table></div></section>
+      <section class="kart"><h2>Mal Teslimi</h2>${i.teslimler.length ? `<ul class="uyarilar">${i.teslimler.map((x, n) => `<li>${teslimRozet(x)}<span>${e(x.ad)}, son tarih ${tarih(x.tarih)}</span><button class="ufak" data-ek="teslim|${i.id}|${n}">${x.alindi ? "Geri al" : "Teslim alındı"}</button></li>`).join("")}</ul>` : `<p class="soluk">Teslim tarihi girilmedi.</p>`}</section>` };
+  },
+
+  aktar: () => ({ b: "Excel'den Aktar", a: "Hazır Excel dosyalarındaki bilgileri programa ekler", h: `<section class="kart"><h2>Dosya seç</h2><p style="margin-bottom:14px;max-width:75ch">Atölye bilgileri, atölye fiyatları, ihale takip, maliyetler ve firma telefon dosyalarını seçin. Birden fazla dosya seçebilirsiniz. Program sayfaları başlıklarından tanır.</p>
+    <input type="file" id="aktar-dosya" multiple accept=".xls,.xlsx" aria-label="Excel dosyalarını seç"><p class="soluk kucuk" style="margin-top:14px;max-width:75ch">Programdaki kayıtlar değişmez, aynısı kayıtlı olanlar ikinci kez eklenmez. Aktarmadan önce yedek alınır. Excel dosyanız değişmez.</p></section><div id="aktar-sonuc" role="status">${aktarSonuc}</div>` }),
+};
+
+let aktarSonuc = "";
+const AKTAR_ADI = { rehber: "rehber kaydı", atolye: "atölye", urun: "ürün fiyatı", maliyet: "maliyet", ihale: "ihale" };
+async function dosyaAktar(dosyalar) {
+  const kutu = $("#aktar-dosya"), yaz = h => { aktarSonuc = h; const s = $("#aktar-sonuc"); if (s) s.innerHTML = h; }, say = o => Object.entries(o).map(([k, n]) => `${n} ${AKTAR_ADI[k]}`).join(", ");
+  kutu.disabled = true; yaz(`<section class="kart">Aktarılıyor…</section>`);
+  let h = "";
+  for (const d of dosyalar) {
+    try {
+      const v = await istek("/api/aktar", d);
+      h += `<section class="kart" style="margin-bottom:16px"><h2>${e(d.name)}</h2><p>${say(v.eklenen) ? `<span class="yesil-yazi">Eklendi: ${say(v.eklenen)}.</span>` : "Yeni kayıt eklenmedi."}</p>${say(v.atlanan) ? `<p class="soluk">Zaten kayıtlı: ${say(v.atlanan)}.</p>` : ""}${v.taninmayan.length ? `<p class="sari-yazi">Tanınmayan sayfa: ${v.taninmayan.map(e).join(", ")}.</p>` : ""}
+        ${v.uyarilar.length ? `<p style="margin-top:12px"><b>Kontrol edin (${v.uyarilar.length})</b></p><ul>${v.uyarilar.map(u => `<li>${e(u)}</li>`).join("")}</ul>` : ""}</section>`;
+    } catch (x) { h += `<section class="kart" style="margin-bottom:16px"><h2>${e(d.name)}</h2><p class="kirmizi">${e(x.message)}</p></section>`; }
+  }
+  yaz(h);
+  await yenile();
+}
+
+// ---------- formlar ----------
+/** Satır eklenip silinebilen alan. sutunlar: [alan, başlık, genişlik, tür ("para", "sayi", "date", "kutu" ya da boş)] */
+const SATIR = {};
+function satirKutu(ad, etiket, sutunlar, satirlar) {
+  SATIR[ad] = sutunlar;
+  return `<div class="bolum"><span class="etiket">${etiket}</span><div class="satirlar" data-satirlar="${ad}" style="--sutun:${sutunlar.map(s => s[2]).join(" ")} 30px"><div class="satir-bas">${sutunlar.map(s => `<span>${s[1]}</span>`).join("")}</div>${(satirlar.length ? satirlar : [{}]).map(x => satirYaz(ad, x)).join("")}</div>
+    <div class="arac"><button type="button" class="ufak" data-satir-ekle="${ad}">${ik("arti")}Satır ekle</button><b class="kucuk" data-toplam="${ad}"></b></div></div>`;
+}
+const satirYaz = (ad, x) => `<div class="satir">${SATIR[ad].map(([a, baslik, , tur]) => { const d = x[a]; return `<input data-s="${a}" aria-label="${baslik}" autocomplete="off" ${tur === "kutu" ? `type="checkbox" ${d ? "checked" : ""}` : `type="${tur === "date" ? "date" : "text"}" value="${e(d === undefined ? "" : tur === "para" ? para(d) : tur === "sayi" ? d.toLocaleString("tr-TR") : d)}" ${tur === "para" || tur === "sayi" ? 'inputmode="decimal" class="mono"' : ""}`}>`; }).join("")}<button type="button" class="simge k" data-satir-sil title="Satırı sil" aria-label="Satırı sil">${ik("cop")}</button></div>`;
+function satirOku(f, ad, sessiz) {
+  return $$(`[data-satirlar="${ad}"] .satir`, f).filter(r => $$("input:not([type=checkbox])", r).some(i => i.value.trim())).map(r => Object.fromEntries(SATIR[ad].map(([a, baslik, , tur]) => {
+    const i = $(`[data-s="${a}"]`, r), k = tur === "para" || tur === "sayi" ? kurusOku(i.value) : 0;
+    if (k === null && !sessiz) { i.focus(); throw new Error(`${baslik} anlaşılamadı: ${i.value}`); }
+    return [a, tur === "kutu" ? i.checked : tur === "para" ? k || 0 : tur === "sayi" ? (k || 0) / 100 : i.value];
+  })));
+}
+const toplamKur = (ad, hesap) => f => { const g = () => $(`[data-toplam="${ad}"]`, f).textContent = `Toplam: ${tl(topla(satirOku(f, ad, true), hesap))}`; f.addEventListener("input", g); g(); };
+const tamSayi = (f, ad, etiket) => { const n = f[ad].value.trim(); if (!/^\d+$/.test(n)) { f[ad].focus(); throw new Error(`${etiket} rakamla girilmelidir.`); } return +n; };
+const kaydetEk = async (tur, v) => (await istek("/api/" + tur, v)).id;
+
+const EK_FORM = {
+  rehber(id) {
+    const k = bulK("rehber", id) || { grup: rehberGrup || "firma" };
+    formAc(id ? "Rehber Kaydını Düzenle" : "Rehbere Ekle",
+      secKutu("grup", "Grup", secenek("firma", "Firma", k.grup === "firma") + secenek("personel", "Personel", k.grup === "personel") + secenek("kurum", "Kurum", k.grup === "kurum"), { zorunlu: 1 }) + kutu("ad", "Ad", k.ad, { zorunlu: 1 }) +
+      kutu("kurum", "Kurum", k.kurum) + kutu("birim", "Birim", k.birim) + kutu("telefon", "Telefon", k.telefon, { tur: "tel" }) + kutu("telefon2", "Telefon 2", k.telefon2, { tur: "tel" }) + kutu("dahili", "Dahili Telefon", k.dahili) + kutu("eposta", "E-posta", k.eposta) +
+      kutu("yetkili", "Yetkili Kişi", k.yetkili) + kutu("vkn", "Vergi No (10 Hane)", k.vkn, { mono: 1, ek: 'inputmode="numeric" maxlength="10"' }) + kutu("tckn", "TCKN (11 Hane)", k.tckn, { mono: 1, ek: 'inputmode="numeric" maxlength="11"' }) + kutu("dogum_tarihi", "Doğum Tarihi", k.dogum_tarihi, { tur: "date" }) + kutu("notlar", "Notlar", k.notlar, { genis: 1, cok: 1 }),
+      (x, kid) => kaydetEk("rehber", { id: kid || +id || null, ...oku(x, "grup", "ad", "kurum", "birim", "telefon", "telefon2", "dahili", "eposta", "yetkili", "vkn", "tckn", "dogum_tarihi", "notlar") }),
+      { kur: x => { const g = () => { const gr = x.grup.value, goster = (a, ok) => x[a].closest(".alan").hidden = !ok; ["kurum", "birim"].forEach(a => goster(a, gr === "kurum")); ["yetkili", "vkn", "tckn", "dogum_tarihi"].forEach(a => goster(a, gr === "firma")); }; x.grup.addEventListener("change", g); g(); } });
+  },
+  atolye(id) {
+    const a = bulK("atolye", id) || {}, kisi = `<datalist id="l-kisi">${V.rehber.filter(r => r.grup === "personel").map(r => `<option value="${e(r.ad)}">`).join("")}</datalist>`;
+    formAc(id && +id ? "Atölyeyi Düzenle" : "Yeni Atölye Ekle", kutu("ad", "Atölye Adı", a.ad, { genis: 1, zorunlu: 1 }) + kutu("sef", "Atölye Şefi", a.sef, { genis: 1, ek: 'list="l-kisi"' }) + kutu("yedek1", "1. Yedek Görevli", a.yedek1, { ek: 'list="l-kisi"' }) + kutu("yedek2", "2. Yedek Görevli", a.yedek2, { ek: 'list="l-kisi"' }) + kutu("notlar", "Notlar", a.notlar, { genis: 1, cok: 1 }) + kisi,
+      (x, kid) => kaydetEk("atolye", { id: kid || +id || null, ...oku(x, "ad", "sef", "yedek1", "yedek2", "notlar") }));
+  },
+  urun(id, atolyeId) {
+    const u = bulK("urun", id) || { atolye_id: +atolyeId, kdv: V.urun.findLast(x => x.atolye_id === +atolyeId)?.kdv ?? 20 };
+    formAc(+id ? "Fiyatı Düzenle" : "Ürün / Hizmet Ekle", kutu("ad", "Ürün / Hizmet Adı", u.ad, { genis: 1, zorunlu: 1 }) + kutu("kdv", "KDV Oranı (%)", u.kdv, { zorunlu: 1, mono: 1, genis: 1, ek: 'inputmode="numeric"' }) + paraKutu("haric", "KDV Hariç Fiyat (TL)", u.haric, { zorunlu: 1 }) + paraKutu("dahil", "KDV Dahil Fiyat (TL)", u.dahil, { zorunlu: 1, not: "Birini yazınca öbürü hesaplanır, sonra elle yuvarlayabilirsiniz." }),
+      (x, kid) => kaydetEk("urun", { id: kid || +id || null, atolye_id: u.atolye_id, ad: x.ad.value, kdv: tamSayi(x, "kdv", "KDV oranı"), haric: paraOku(x, "haric", "KDV hariç fiyat"), dahil: paraOku(x, "dahil", "KDV dahil fiyat") }),
+      { kur: x => x.addEventListener("input", ev => {
+        const k = +x.kdv.value, a = ev.target.name, d = kurusOku(x[a === "dahil" ? "dahil" : "haric"].value);
+        if (!["kdv", "haric", "dahil"].includes(a) || !d || !Number.isFinite(k)) return;
+        if (a === "dahil") { if (!+id) x.haric.value = para(Math.round(d * 100 / (100 + k))); } else x.dahil.value = para(Math.round(d * (100 + k) / 100));
+      }) });
+  },
+  maliyet(id, _, kaynak) {
+    const m = bulK("maliyet", id) || kaynak || { yil: +V.bugun.slice(0, 4), kalemler: [], imzalar: V.maliyet[0]?.imzalar || [] };
+    formAc(+id ? "Maliyeti Düzenle" : kaynak ? `${m.yil} Yılı İçin Kopyala` : "Yeni Maliyet Ekle", kutu("ad", "Ürün Adı", m.ad, { zorunlu: 1 }) + kutu("yil", "Yıl", m.yil, { zorunlu: 1, mono: 1, ek: 'inputmode="numeric" maxlength="4"' }) +
+      satirKutu("kalemler", "Giderler (KDV hariç, TL)", [["ad", "Gider", "2fr"], ["tutar", "Tutar", "1fr", "para"], ["not", "Not", "1fr"]], m.kalemler) + paraKutu("talep", "Talep Edilen Fiyat (TL)", m.talep) + paraKutu("onceki", "Önceki Yılın Fiyatı (TL)", m.onceki) +
+      satirKutu("imzalar", "Çıktıdaki imzalar", [["ad", "Ad Soyad", "1fr"], ["gorev", "Görevi", "1fr"]], m.imzalar) + kutu("notlar", "Notlar", m.notlar, { genis: 1, cok: 1 }),
+      (x, kid) => kaydetEk("maliyet", { id: kid || +id || null, ad: x.ad.value, yil: tamSayi(x, "yil", "Yıl"), kalemler: satirOku(x, "kalemler"), imzalar: satirOku(x, "imzalar"), talep: paraOku(x, "talep", "Talep edilen fiyat"), onceki: paraOku(x, "onceki", "Önceki yılın fiyatı"), notlar: x.notlar.value }),
+      { kur: toplamKur("kalemler", k => k.tutar) });
+  },
+  maliyetyeni(id) { const m = bulK("maliyet", id); EK_FORM.maliyet(0, 0, { ...m, yil: m.yil + 1, onceki: m.talep, talep: 0 }); },
+  ihale(id) {
+    const i = bulK("ihale", id) || { kalemler: [], teslimler: [], tarih: V.bugun };
+    formAc(+id ? "İhaleyi Düzenle" : "Yeni İhale Ekle", kutu("ad", "Alımın Adı", i.ad, { genis: 1, zorunlu: 1, ek: 'placeholder="Örn: Pantolon kumaşı alımı"' }) + kutu("ikn", "İhale Kayıt No", i.ikn, { mono: 1, ek: 'placeholder="2026/123456"' }) + kutu("kisim", "Kısım", i.kisim) +
+      kutu("tarih", "İhale Tarihi", i.tarih, { tur: "date", zorunlu: 1 }) + paraKutu("yaklasik", "Yaklaşık Maliyet (TL)", i.yaklasik) + kutu("firma", "Firma", i.firma, { genis: 1 }) + kutu("vkn", "Vergi No (10 Hane)", i.vkn, { mono: 1, ek: 'inputmode="numeric" maxlength="10"' }) + kutu("tckn", "TCKN (11 Hane)", i.tckn, { mono: 1, ek: 'inputmode="numeric" maxlength="11"' }) +
+      kutu("telefon", "Telefon", i.telefon, { tur: "tel" }) + kutu("sozlesme_tarihi", "Sözleşme Tarihi", i.sozlesme_tarihi, { tur: "date" }) + secKutu("pul_harc", "Sözleşme Harcı ve Karar Pulu", secenek("", "Tahsil edilmedi", !i.pul_harc) + secenek("1", "Tahsil edildi", i.pul_harc), { genis: 1 }) +
+      satirKutu("kalemler", "Kalemler", [["ad", "Cinsi", "2fr"], ["miktar", "Miktar", "1fr", "sayi"], ["fiyat", "Birim Fiyat (TL)", "1fr", "para"]], i.kalemler) + satirKutu("teslimler", "Mal Teslimi", [["ad", "Miktar / Süre", "2fr"], ["tarih", "Son Tarih", "1.3fr", "date"], ["alindi", "Alındı", "50px", "kutu"]], i.teslimler) + kutu("notlar", "Notlar", i.notlar, { genis: 1, cok: 1 }),
+      (x, kid) => kaydetEk("ihale", { id: kid || +id || null, ...oku(x, "ad", "ikn", "kisim", "tarih", "firma", "vkn", "tckn", "telefon", "sozlesme_tarihi", "notlar"), pul_harc: !!x.pul_harc.value, yaklasik: paraOku(x, "yaklasik", "Yaklaşık maliyet"), kalemler: satirOku(x, "kalemler"), teslimler: satirOku(x, "teslimler") }),
+      { kur: toplamKur("kalemler", k => Math.round(k.miktar * k.fiyat)) });
+  },
+  async teslim(id, n) {
+    const i = bulK("ihale", id);
+    await istek("/api/ihale", { ...i, teslimler: i.teslimler.map((t, k) => k === +n ? { ...t, alindi: !t.alindi } : t) });
+    await yenile(); bildir("Teslim durumu güncellendi.");
+  },
+  firmayap(id) {
+    const k = bulK("rehber", id), tc = !k.vkn && !!k.tckn;
+    firmaFormu(0, { ad: k.ad, kimlik_turu: tc ? "TCKN" : "VKN", kimlik_no: tc ? k.tckn : k.vkn, dogum_tarihi: k.dogum_tarihi, telefon: k.telefon, eposta: k.eposta, yetkili_ad: k.yetkili, yetkili_tel: k.telefon2, notlar: k.notlar });
+  },
+};
+
+// ---------- olaylar ----------
+document.addEventListener("click", async ev => {
+  const d = ev.target.closest("button")?.dataset;
+  if (!d) return;
+  try {
+    if (d.ek) { const [tur, ...a] = d.ek.split("|"); await EK_FORM[tur](...a); }
+    else if (d.satirEkle) { const k = $(`[data-satirlar="${d.satirEkle}"]`); k.insertAdjacentHTML("beforeend", satirYaz(d.satirEkle, {})); $("input", k.lastElementChild).focus(); }
+    else if ("satirSil" in d) { const f = ev.target.closest("form"); ev.target.closest(".satir").remove(); f.dispatchEvent(new Event("input")); }
+  } catch (x) { bildir(x.message, true); }
+});
+document.addEventListener("input", ev => {
+  const tur = ev.target.dataset.ekara;
+  if (tur) { ekAra[tur] = ev.target.value; $("#ek-sonuc").innerHTML = EK_SONUC[tur](); secimGoster(); }
+});
+document.addEventListener("change", ev => {
+  if (ev.target.id === "rehber-grup") { rehberGrup = ev.target.value; $("#ek-sonuc").innerHTML = EK_SONUC.rehber(); secimGoster(); }
+  else if (ev.target.id === "aktar-dosya" && ev.target.files.length) dosyaAktar([...ev.target.files]).catch(x => bildir(x.message, true));
+});
