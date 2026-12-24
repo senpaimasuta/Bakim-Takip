@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bakım ve Onarım Takibi</title>
+<meta name="theme-color" content="#0b1120">
+<script>try { if (localStorage.gorunum === "acik") document.documentElement.dataset.tema = "acik"; } catch {}</script>
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="stylesheet" href="/stil.css">
+</head>
+<body>
+<aside>
+  <div class="kunye"><div><img src="/logo.png" alt="T.C. Adalet Bakanlığı İşyurtları Kurumu logosu" width="68" height="68"><img src="/bayrak.svg" alt="Türk bayrağı" width="84" height="56"></div><strong>Bakım & Onarım Takip</strong><small>Sinop E Tipi CİK İşyurdu Müd.</small></div>
+  <nav id="menu" aria-label="Ana menü"></nav>
+  <div class="alt-panel"><p class="grup">Veri & Yedekleme</p>
+    <a class="dugme" href="/api/yedek" download id="yedek-indir">Yedek İndir</a>
+    <a class="dugme" href="#/yedek" id="yedek-don">Yedekten Dön</a>
+    <small>Kayıtlar ve dosyalar bu bilgisayarda saklanır.</small></div>
+</aside>
+<div>
+  <header id="ust"><div><h1 id="baslik"></h1><p id="altbaslik"></p></div>
+    <div class="dugmeler"><a id="uyari-hap" href="#/bakimlar" hidden><span></span></a><select id="yil" aria-label="Yıl"></select><button id="tema" type="button"></button></div></header>
+  <main id="sayfa" tabindex="-1"></main>
+</div>
+<dialog id="pencere"></dialog>
+<dialog id="onay" class="dar"></dialog>
+<div id="bildirim" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
