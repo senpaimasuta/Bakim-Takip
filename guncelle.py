@@ -17,8 +17,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-SURUM = "1.3"
-YENILIKLER = ["Karar pulu ve sözleşme harcı Firmalar'dan Sözleşmeler'e taşındı; sözleşme eklerken girilir."]
+SURUM = "1.8"
+YENILIKLER = ["Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
+              "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.", "Her sayfada önceki sayfaya dönüş düğmesi var.",
+              "Excel'den Aktar: atölye, fiyat, maliyet, ihale ve telefon dosyalarını program kendisi okur."]
 KAYNAK = os.environ.get("BAKIM_GUNCELLEME") or "https://raw.githubusercontent.com/senpaimasuta/Bakim-Takip/main/"  # değişken yalnız testte
 EXE = "Bakim-Takip-Kurulum.exe"
 GECICI = Path(tempfile.gettempdir()) / "bakim-takip-guncelleme"

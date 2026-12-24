@@ -1,0 +1,112 @@
+"""İşyurdu bölümlerinin testleri. Bütün ad ve numaralar uydurmadır."""
+import io
+import unittest
+from datetime import datetime
+
+import test_sunucu as t  # geçici Veri klasörünü kurar
+import sunucu
+from openpyxl import Workbook, load_workbook
+
+
+def kitap(**sayfalar):
+    k = Workbook()
+    k.remove(k.active)
+    for ad, satirlar in sayfalar.items():
+        w = k.create_sheet(ad.replace("_", " "))
+        for r in satirlar:
+            w.append(r)
+    c = io.BytesIO()
+    k.save(c)
+    return c.getvalue()
+
+
+class Isyurdu(unittest.TestCase):
+    setUpClass = classmethod(t.Testler.setUpClass.__func__)
+    tearDownClass = classmethod(t.Testler.tearDownClass.__func__)
+    iste, tamam, red, bul = t.Testler.iste, t.Testler.tamam, t.Testler.red, t.Testler.bul
+
+    def liste(self, tablo):
+        return self.tamam("/api/durum")[tablo]
+
+    def test_formlar(self):
+        a = self.tamam("/api/atolye", {"ad": "Deneme Atölyesi", "sef": "Ali"})["id"]
+        self.red("/api/atolye", {"ad": "DENEME ATÖLYESİ"}, "zaten kayıtlı")
+        u = {"atolye_id": a, "ad": "Masa", "kdv": 20, "haric": 1000, "dahil": 1200}
+        self.tamam("/api/urun", u)
+        self.red("/api/urun", {**u, "ad": "masa"}, "zaten var")
+        self.red("/api/urun", {**u, "ad": "X", "dahil": 900}, "düşük olamaz")
+        self.red("/api/urun", {**u, "ad": "X", "kdv": "20"}, "KDV oranı")
+        self.tamam("/api/sil", {"tur": "atolye", "idler": [a]})
+        self.assertFalse([x for x in self.liste("urun") if x["atolye_id"] == a])
+        self.red("/api/rehber", {"grup": "x", "ad": "A"}, "Grup")
+        self.red("/api/rehber", {"grup": "firma", "ad": "A", "vkn": "123"}, "tam 10 rakam")
+        m = {"ad": "Yelek", "yil": 2030, "talep": 5, "kalemler": [{"ad": "Kumaş", "tutar": 3}]}
+        i = self.tamam("/api/maliyet", m)["id"]
+        self.assertEqual(self.bul("maliyet", i)["kalemler"], [{"ad": "Kumaş", "tutar": 3, "not": ""}])
+        self.red("/api/maliyet", {**m, "ad": "YELEK"}, "zaten kayıtlı")
+        self.red("/api/maliyet", {**m, "yil": 2031, "kalemler": []}, "En az bir gider")
+        self.red("/api/maliyet", {**m, "yil": 2031, "kalemler": "x"}, "okunamadı")
+        h = {"ad": "Alım", "ikn": "2030/1", "tarih": "2030-01-05", "kalemler": [{"ad": "İp", "miktar": 2.5, "fiyat": 100}], "teslimler": [{"ad": "Tamamı", "tarih": "2030-03-01"}]}
+        i = self.tamam("/api/ihale", h)["id"]
+        self.assertEqual(self.bul("ihale", i)["teslimler"], [{"ad": "Tamamı", "tarih": "2030-03-01", "alindi": False}])
+        self.tamam("/api/ihale", {**h, "id": i, "teslimler": [{**h["teslimler"][0], "alindi": True}]})
+        self.assertTrue(self.bul("ihale", i)["teslimler"][0]["alindi"])
+        self.red("/api/ihale", h, "zaten kayıtlı")
+        self.red("/api/ihale", {**h, "ikn": "", "kalemler": [{"ad": "İp", "miktar": 0, "fiyat": 1}]}, "sıfırdan büyük")
+        for tur in ("rehber", "atolye", "maliyet", "ihale"):
+            self.assertEqual(self.iste("/api/liste?tur=" + tur)[0], 200, tur)
+        self.red("/api/liste?tur=firma", None, "tanınmadı")
+        self.assertNotIn("karar", self.tamam("/api/durum"))
+        k = load_workbook(io.BytesIO(self.iste("/api/liste?tur=ihale")[1]))["Kalemler"]
+        self.assertEqual([[h.value for h in r][3:] for r in k.iter_rows(min_row=2) if r[0].value == "2030/1"], [["İp", 2.5, 1, 2.5]])
+
+    def test_excelden_aktar(self):
+        g = datetime(2029, 1, 6)
+        dosya = kitap(
+            FİRMALAR=[["FİRMA ADI", "DOĞUM TARİHİ", "T.C. KİMLİK NO", "VERGİ NO", "TELEFON NUMARASI", "TELEFON NUMARASI 2", "FİRMA YETKİLİ", "MAİL ADRESİ", "DAHİLİ TELEFON"],
+                      ["ÖRNEK AŞ", datetime(1980, 1, 2), "1000000001", None, 5000000001, "Ayşe Örnek", None, 5000000002, "12 - 13"], ["KISA NO", None, None, "123456789", None, None, None, "a@b.c", None]],
+            PERSONEL=[["AD SOYAD", "TELEFON"], ["DENEME KİŞİ", 5000000003]],
+            ÖRNEK_KURUM=[["BİRİM", "AD SOYAD", "TELEFON NUMARASI"], ["BÜTÇE", "X BEY", "0 312 000 00 00"]],
+            Liste=[["KURUM FİYAT LİSTESİ"], [], ["KAPALI ÖRNEK ATÖLYESİ (KDV %10)", None, None, None, None, "KAPALI FIRIN ATÖLYESİ KDV %1)"], [None, "KDV HARİÇ", "KDV", "KDV DAHİL"],
+                   ["AYRAN", 9.09, None, 10, None, "SİMİT", 11.88, 0.1188, 11.9988], ["TABAK", None, None, 11]],
+            Atölye=[["ATÖLYE", None, "ATÖLYE ŞEFİ", "1. YEDEK GÖREVLİ", "2. YEDEK GÖREVLİ"], ["Fırın Atölyesi", ":", "Usta (İKM)", "B", "C"]],
+            YELEK=[[], [None, "2029 YILI YELEK MALİYETİ ( KDV HÂRİÇ )"], [None, "KUMAŞ", None, None, 10.5, "TL", "(3*3,5)"], [None, "İŞÇİLİK", None, None, 4, "TL"],
+                   [None, "TOPLAM YELEK MALİYETİ", None, None, 15, "TL"], [None, "TALEP EDİLEN", None, None, 20], [None, "2028 YILI FİYATI", None, None, 12], [None, "ARADAKİ FARK", None, None, 8], [],
+                   ["Bir KİŞİ", None, None, "İki KİŞİ"], ["Müdür", None, None, "İ.K.M."], [None, None, None, "(Atölye Sorumlusu)"], [], ["Üç KİŞİ"], ["Memur"]],
+            İHALE=[[None, None, None, None, None, "YAN MALZEME ALIMI- 2028/78"], ["KUMAŞ ALIMI - 2028/77", None, None, None, None, "1. KISIM (İP)"], ["İhale Tarihi", g, None, None, None, "İhale Tarihi", g],
+                   ["Yaklaşık Maliyet:", 5000, None, None, None, "Yaklaşık Maliyet:", 100], ["BİR LTD", None, None, None, None, "İKİ LTD"], ["Vergi Kimlik No:", "1000000001", None, None, None, "Vergi Kimlik No / T.C.K.N.", "1000000002 / 10000000001"],
+                   ["Cinsi", "Miktar", "Birim Fiyat", "Toplam"] + [None] + ["Cinsi", "Miktar", "Birim Fiyat", "Toplam"], ["Kumaş", 100, 1.5, 150, None, "İP", 10, 0.11, 1.1],
+                   ["Tel: 0500 000 0001", "Sözleşme Tarihi", None, g, None, "TOPLAM", None, None, 9], ["Mal Teslim:", "50 metre", None, g, None, "Tel: 0500 000 0002", "Sözleşme Tarihi", None, g],
+                   [None, "50 metre daha", None, g, None, "Mal Teslim:", "Tamamı", None, g], ["Sözleşme Harcı ve Karar Pulu Tahsil Edildi."]],
+            Kararlar=[["KURUM"], ["2029 YILI YÖNETİM KURULU KARARLARI"], ["NO", "AÇIKLAMA"], [101, "Örnek karar"], [102, None]],
+            Bilinmeyen=[["başka", "tablo"]], Boş=[])
+        v = self.tamam("/api/aktar", dosya)
+        self.assertEqual(v["eklenen"], {"rehber": 4, "atolye": 2, "urun": 3, "maliyet": 1, "ihale": 2})
+        self.assertEqual((v["atlanan"], v["taninmayan"]), ({}, ["Bilinmeyen"]))
+        uyari = "\n".join(v["uyarilar"])
+        for parca in ("isim vardı", "e-posta yoktu", "T.C. kimlik no sütunundaki", "123456789", "toplam 15.00", "toplam 9.00"):
+            self.assertIn(parca, uyari)
+        self.assertEqual(len(v["uyarilar"]), 6)
+        d = self.tamam("/api/durum")
+        f = next(k for k in d["rehber"] if k["ad"] == "ÖRNEK AŞ")
+        self.assertEqual((f["vkn"], f["tckn"], f["telefon"], f["yetkili"], f["dogum_tarihi"], f["notlar"], f["dahili"]),
+                         ("1000000001", "", "0500 000 00 01", "Ayşe Örnek", "1980-01-02", "Diğer telefon: 0500 000 00 02", "12 - 13"))
+        self.assertEqual([(k["grup"], k["kurum"], k["telefon"]) for k in d["rehber"] if k["ad"] in ("DENEME KİŞİ", "X BEY")], [("personel", "", "0500 000 00 03"), ("kurum", "ÖRNEK KURUM", "0312 000 00 00")])
+        firin = next(a for a in d["atolye"] if "Fırın" in a["ad"])
+        self.assertEqual((firin["ad"], firin["sef"], len([a for a in d["atolye"] if "Fırın" in a["ad"]])), ("Kapalı Fırın Atölyesi", "Usta (İKM)", 1))
+        self.assertEqual([(u["ad"], u["kdv"], u["haric"], u["dahil"]) for u in d["urun"]], [("AYRAN", 10, 909, 1000), ("TABAK", 10, 1000, 1100), ("SİMİT", 1, 1188, 1200)])
+        m = next(k for k in d["maliyet"] if k["yil"] == 2029)
+        self.assertEqual((m["kalemler"][0], m["talep"], m["onceki"]), ({"ad": "KUMAŞ", "tutar": 1050, "not": "(3*3,5)"}, 2000, 1200))
+        self.assertEqual(m["imzalar"], [{"ad": "Bir KİŞİ", "gorev": "Müdür"}, {"ad": "İki KİŞİ", "gorev": "İ.K.M. (Atölye Sorumlusu)"}, {"ad": "Üç KİŞİ", "gorev": "Memur"}])
+        a, b = (next(k for k in d["ihale"] if k["ikn"] == n) for n in ("2028/77", "2028/78"))
+        self.assertEqual((a["ad"], a["firma"], a["telefon"], a["pul_harc"], len(a["teslimler"]), a["sozlesme_tarihi"]), ("KUMAŞ ALIMI", "BİR LTD", "0500 000 00 01", 1, 2, "2029-01-06"))
+        self.assertEqual((b["kisim"], b["vkn"], b["tckn"], b["pul_harc"], b["kalemler"]), ("1. KISIM (İP)", "1000000002", "10000000001", 0, [{"ad": "İP", "miktar": 10, "fiyat": 11}]))
+        v = self.tamam("/api/aktar", dosya)  # ikinci aktarma hiçbir şeyi çoğaltmaz
+        self.assertEqual((v["eklenen"], v["atlanan"]), ({}, {"rehber": 4, "atolye": 1, "urun": 3, "maliyet": 1, "ihale": 2}))
+        self.assertGreaterEqual(len(list(sunucu.YEDEKLER.glob("aktarma-oncesi-*.db"))), 2)
+        self.red("/api/aktar", b"%PDF", "okunamadı")
+        self.red("/api/aktar", b"PK\x03\x04bozuk", "okunamadı")
+
+
+if __name__ == "__main__":
+    unittest.main()

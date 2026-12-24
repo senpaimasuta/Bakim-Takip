@@ -1,0 +1,471 @@
+"""İşyurdu bölümleri: telefon rehberi, atölyeler ve fiyatlar, maliyetler, ihaleler.
+
+Excel'den aktarma da buradadır. Kişi ve firma bilgisi koda yazılmaz; hepsi kullanıcının dosyasından okunur.
+"""
+import io
+import json
+import re
+from contextlib import closing
+from datetime import date, datetime
+
+import sunucu as s  # karşılıklı içe aktarma: s.* yalnız fonksiyonların içinde kullanılır
+
+SEMA = """
+CREATE TABLE IF NOT EXISTS rehber (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, grup TEXT NOT NULL CHECK (grup IN ('firma','personel','kurum')),
+  ad TEXT NOT NULL, kurum TEXT NOT NULL DEFAULT '', birim TEXT NOT NULL DEFAULT '', yetkili TEXT NOT NULL DEFAULT '',
+  telefon TEXT NOT NULL DEFAULT '', telefon2 TEXT NOT NULL DEFAULT '', dahili TEXT NOT NULL DEFAULT '', eposta TEXT NOT NULL DEFAULT '',
+  vkn TEXT NOT NULL DEFAULT '', tckn TEXT NOT NULL DEFAULT '', dogum_tarihi TEXT NOT NULL DEFAULT '', notlar TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS atolye (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, sef TEXT NOT NULL DEFAULT '',
+  yedek1 TEXT NOT NULL DEFAULT '', yedek2 TEXT NOT NULL DEFAULT '', notlar TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS urun (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, atolye_id INTEGER NOT NULL REFERENCES atolye(id) ON DELETE CASCADE,
+  ad TEXT NOT NULL, kdv INTEGER NOT NULL, haric INTEGER NOT NULL, dahil INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS maliyet (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, yil INTEGER NOT NULL, talep INTEGER NOT NULL DEFAULT 0, onceki INTEGER NOT NULL DEFAULT 0,
+  kalemler TEXT NOT NULL DEFAULT '[]', imzalar TEXT NOT NULL DEFAULT '[]', notlar TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS ihale (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, ikn TEXT NOT NULL DEFAULT '', kisim TEXT NOT NULL DEFAULT '', tarih TEXT NOT NULL,
+  yaklasik INTEGER NOT NULL DEFAULT 0, firma TEXT NOT NULL DEFAULT '', vkn TEXT NOT NULL DEFAULT '', tckn TEXT NOT NULL DEFAULT '',
+  telefon TEXT NOT NULL DEFAULT '', sozlesme_tarihi TEXT NOT NULL DEFAULT '', pul_harc INTEGER NOT NULL DEFAULT 0,
+  kalemler TEXT NOT NULL DEFAULT '[]', teslimler TEXT NOT NULL DEFAULT '[]', notlar TEXT NOT NULL DEFAULT '');
+"""
+TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id"}
+JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler")}
+GRUP = {"firma": "Firma", "personel": "Personel", "kurum": "Kurum"}
+
+
+def oku(b):
+    v = {t: [dict(r) for r in b.execute(f"SELECT * FROM {t} ORDER BY {sira}")] for t, sira in TABLOLAR.items()}
+    for t, alanlar in JSON_ALAN.items():
+        for k in v[t]:
+            for a in alanlar:
+                k[a] = json.loads(k[a])
+    kisim_no = lambda i: int(m[0]) if (m := re.match(r"\d+", i["kisim"])) else 0
+    v["ihale"].sort(key=lambda i: (i["ikn"], kisim_no(i)))
+    v["ihale"].sort(key=lambda i: i["tarih"], reverse=True)  # yeni ihale üstte, kısımlar kendi içinde sıralı
+    return v
+
+
+# ---------- kayıt ----------
+
+def rakam(v, alan, etiket, hane):
+    no = s.metin(v, alan, etiket)
+    if no and not re.fullmatch(rf"[0-9]{{{hane}}}", no):
+        raise s.Hata(f"{etiket} tam {hane} rakam olmalıdır.")
+    return no
+
+
+def yil_al(v):
+    y = v.get("yil")
+    if type(y) is not int or not 2000 <= y <= 2100:
+        raise s.Hata("Yıl 2000 ile 2100 arasında olmalıdır.")
+    return y
+
+
+def satirlar(v, alan):
+    l = v.get(alan) or []
+    if not isinstance(l, list) or len(l) > 200 or any(not isinstance(x, dict) for x in l):
+        raise s.Hata("Satırlar okunamadı. Sayfayı yenileyip tekrar deneyin.")
+    return l
+
+
+def paket(l):
+    return json.dumps(l, ensure_ascii=False)
+
+
+def rehber_kaydet(b, v):
+    if v.get("grup") not in GRUP:
+        raise s.Hata("Grup seçin.")
+    a = {"grup": v["grup"], "ad": s.metin(v, "ad", "Ad", True), "vkn": rakam(v, "vkn", "Vergi numarası", 10), "tckn": rakam(v, "tckn", "T.C. kimlik numarası", 11),
+         "dogum_tarihi": s.tarih_al(v, "dogum_tarihi", "Doğum tarihi", False, True, 1900), "notlar": s.metin(v, "notlar", "Notlar", en_cok=4000)}
+    for alan, ad in (("kurum", "Kurum"), ("birim", "Birim"), ("yetkili", "Yetkili"), ("telefon", "Telefon"), ("telefon2", "İkinci telefon"),
+                     ("dahili", "Dahili telefon"), ("eposta", "E-posta")):
+        a[alan] = s.metin(v, alan, ad)
+    return s.yaz(b, "rehber", v.get("id"), a)
+
+
+def atolye_kaydet(b, v):
+    ad = s.metin(v, "ad", "Atölye adı", True, 80)
+    if any(s.sade(x["ad"]) == s.sade(ad) for x in b.execute("SELECT ad FROM atolye WHERE id <> ?", (v.get("id") or 0,))):
+        raise s.Hata(f"{ad} zaten kayıtlı.")
+    return s.yaz(b, "atolye", v.get("id"), {"ad": ad, "sef": s.metin(v, "sef", "Atölye şefi"), "yedek1": s.metin(v, "yedek1", "1. yedek görevli"),
+                                            "yedek2": s.metin(v, "yedek2", "2. yedek görevli"), "notlar": s.metin(v, "notlar", "Notlar", en_cok=4000)})
+
+
+def urun_kaydet(b, v):
+    atolye = s.tek(b, "atolye", s.tam(v, "atolye_id"))["id"]
+    ad = s.metin(v, "ad", "Ürün ya da hizmet adı", True)
+    if any(s.sade(x["ad"]) == s.sade(ad) for x in b.execute("SELECT ad FROM urun WHERE atolye_id = ? AND id <> ?", (atolye, v.get("id") or 0))):
+        raise s.Hata(f"{ad} bu atölyede zaten var.")
+    if type(v.get("kdv")) is not int or not 0 <= v["kdv"] <= 100:
+        raise s.Hata("KDV oranı 0 ile 100 arasında olmalıdır.")
+    haric, dahil = s.kurus(v, "haric", "KDV hariç fiyat", False), s.kurus(v, "dahil", "KDV dahil fiyat", False)
+    if dahil < haric:
+        raise s.Hata("KDV dahil fiyat, KDV hariç fiyattan düşük olamaz.")
+    return s.yaz(b, "urun", v.get("id"), {"atolye_id": atolye, "ad": ad, "kdv": v["kdv"], "haric": haric, "dahil": dahil})
+
+
+def maliyet_kaydet(b, v):
+    ad, yil = s.metin(v, "ad", "Ürün adı", True), yil_al(v)
+    if any(s.sade(x["ad"]) == s.sade(ad) for x in b.execute("SELECT ad FROM maliyet WHERE yil = ? AND id <> ?", (yil, v.get("id") or 0))):
+        raise s.Hata(f"{yil} yılı {ad} maliyeti zaten kayıtlı.")
+    kalemler = [{"ad": s.metin(k, "ad", "Gider adı", True), "tutar": s.kurus(k, "tutar", "Gider tutarı"), "not": s.metin(k, "not", "Gider notu")} for k in satirlar(v, "kalemler")]
+    if not kalemler:
+        raise s.Hata("En az bir gider satırı girin.")
+    imzalar = [{"ad": s.metin(k, "ad", "İmzalayan", True, 100), "gorev": s.metin(k, "gorev", "Görevi", en_cok=100)} for k in satirlar(v, "imzalar")]
+    return s.yaz(b, "maliyet", v.get("id"), {"ad": ad, "yil": yil, "talep": s.kurus(v, "talep", "Talep edilen fiyat"), "onceki": s.kurus(v, "onceki", "Önceki yılın fiyatı"),
+                                             "kalemler": paket(kalemler), "imzalar": paket(imzalar), "notlar": s.metin(v, "notlar", "Notlar", en_cok=4000)})
+
+
+def ihale_kaydet(b, v):
+    a = {"ad": s.metin(v, "ad", "Alımın adı", True), "ikn": s.metin(v, "ikn", "İhale kayıt no", en_cok=60), "kisim": s.metin(v, "kisim", "Kısım"),
+         "tarih": s.tarih_al(v, "tarih", "İhale tarihi"), "yaklasik": s.kurus(v, "yaklasik", "Yaklaşık maliyet"), "firma": s.metin(v, "firma", "Firma"),
+         "vkn": rakam(v, "vkn", "Vergi numarası", 10), "tckn": rakam(v, "tckn", "T.C. kimlik numarası", 11), "telefon": s.metin(v, "telefon", "Telefon"),
+         "sozlesme_tarihi": s.tarih_al(v, "sozlesme_tarihi", "Sözleşme tarihi", False), "pul_harc": 1 if v.get("pul_harc") else 0,
+         "notlar": s.metin(v, "notlar", "Notlar", en_cok=4000)}
+    if a["ikn"] and any(s.sade(x["kisim"]) == s.sade(a["kisim"]) for x in b.execute("SELECT kisim FROM ihale WHERE ikn = ? AND id <> ?", (a["ikn"], v.get("id") or 0))):
+        raise s.Hata(f"{a['ikn']} {a['kisim']} zaten kayıtlı.")
+    kalemler = []
+    for k in satirlar(v, "kalemler"):
+        m = k.get("miktar")
+        if type(m) not in (int, float) or not 0 < m < 10**10:
+            raise s.Hata("Kalemlerin miktarı sıfırdan büyük olmalıdır.")
+        kalemler.append({"ad": s.metin(k, "ad", "Kalem adı", True), "miktar": m, "fiyat": s.kurus(k, "fiyat", "Birim fiyat")})
+    teslimler = [{"ad": s.metin(k, "ad", "Teslim açıklaması", True), "tarih": s.tarih_al(k, "tarih", "Teslim tarihi"), "alindi": bool(k.get("alindi"))} for k in satirlar(v, "teslimler")]
+    return s.yaz(b, "ihale", v.get("id"), {**a, "kalemler": paket(kalemler), "teslimler": paket(teslimler)})
+
+
+KAYDET = {"rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
+
+
+# ---------- Excel'e aktarma ----------
+
+def kalem_toplami(l):
+    return sum(round(k["miktar"] * k["fiyat"]) for k in l)
+
+
+def excel(tur):
+    from openpyxl import Workbook
+    with closing(s.baglan()) as b:
+        v = oku(b)
+    kitap = Workbook()
+    kitap.remove(kitap.active)
+    gun = lambda t: datetime.strptime(t, "%Y-%m-%d") if t else None
+    tl = lambda k: k / 100
+    if tur == "rehber":
+        for g, ad in (("firma", "Firmalar"), ("personel", "Personel"), ("kurum", "Kurumlar")):
+            s.sayfa_ekle(kitap, ad, ["Ad", "Kurum", "Birim", "Yetkili", "Telefon", "Telefon 2", "Dahili", "E-posta", "Vergi No", "TCKN", "Doğum Tarihi", "Notlar"],
+                         [[k["ad"], k["kurum"], k["birim"], k["yetkili"], k["telefon"], k["telefon2"], k["dahili"], k["eposta"], k["vkn"], k["tckn"], gun(k["dogum_tarihi"]), k["notlar"]]
+                          for k in v["rehber"] if k["grup"] == g])
+    elif tur == "atolye":
+        adlar = {a["id"]: a["ad"] for a in v["atolye"]}
+        s.sayfa_ekle(kitap, "Atölyeler", ["Atölye", "Atölye Şefi", "1. Yedek Görevli", "2. Yedek Görevli", "Notlar"], [[a["ad"], a["sef"], a["yedek1"], a["yedek2"], a["notlar"]] for a in v["atolye"]])
+        s.sayfa_ekle(kitap, "Fiyat Listesi", ["Atölye", "Ürün / Hizmet", "KDV (%)", "KDV Hariç (TL)", "KDV (TL)", "KDV Dahil (TL)"],
+                     [[adlar[u["atolye_id"]], u["ad"], u["kdv"], tl(u["haric"]), tl(u["dahil"] - u["haric"]), tl(u["dahil"])] for u in v["urun"]], (4, 5, 6))
+    elif tur == "maliyet":
+        top = lambda m: sum(k["tutar"] for k in m["kalemler"])
+        s.sayfa_ekle(kitap, "Maliyetler", ["Yıl", "Ürün", "Toplam Maliyet (TL)", "Talep Edilen (TL)", "Önceki Yıl Fiyatı (TL)", "Aradaki Fark (TL)", "Notlar"],
+                     [[m["yil"], m["ad"], tl(top(m)), tl(m["talep"]), tl(m["onceki"]), tl(m["talep"] - m["onceki"]), m["notlar"]] for m in v["maliyet"]], (3, 4, 5, 6))
+        s.sayfa_ekle(kitap, "Gider Satırları", ["Yıl", "Ürün", "Gider", "Tutar (TL)", "Not"], [[m["yil"], m["ad"], k["ad"], tl(k["tutar"]), k["not"]] for m in v["maliyet"] for k in m["kalemler"]], (4,))
+    elif tur == "ihale":
+        s.sayfa_ekle(kitap, "İhaleler", ["İhale", "Kayıt No", "Kısım", "İhale Tarihi", "Yaklaşık Maliyet (TL)", "Sözleşme Tutarı (TL)", "Firma", "Vergi No", "TCKN", "Telefon", "Sözleşme Tarihi",
+                                         "Harç ve Karar Pulu", "Notlar"],
+                     [[i["ad"], i["ikn"], i["kisim"], gun(i["tarih"]), tl(i["yaklasik"]), tl(kalem_toplami(i["kalemler"])), i["firma"], i["vkn"], i["tckn"], i["telefon"], gun(i["sozlesme_tarihi"]),
+                       "Tahsil edildi" if i["pul_harc"] else "Tahsil edilmedi", i["notlar"]] for i in v["ihale"]], (5, 6), True)
+        s.sayfa_ekle(kitap, "Kalemler", ["Kayıt No", "Kısım", "Firma", "Cinsi", "Miktar", "Birim Fiyat (TL)", "Toplam (TL)"],
+                     [[i["ikn"], i["kisim"] or i["ad"], i["firma"], k["ad"], k["miktar"], tl(k["fiyat"]), tl(round(k["miktar"] * k["fiyat"]))] for i in v["ihale"] for k in i["kalemler"]], (6, 7))
+        s.sayfa_ekle(kitap, "Mal Teslimleri", ["Kayıt No", "Kısım", "Firma", "Teslim", "Son Tarih", "Teslim Alındı"],
+                     [[i["ikn"], i["kisim"] or i["ad"], i["firma"], t["ad"], gun(t["tarih"]), "Evet" if t["alindi"] else "Hayır"] for i in v["ihale"] for t in i["teslimler"]])
+    else:
+        raise s.Hata("Liste tanınmadı.")
+    c = io.BytesIO()
+    kitap.save(c)
+    return c.getvalue()
+
+
+EXCEL_ADI = {"rehber": "Telefon Rehberi", "atolye": "Atölyeler ve Fiyatlar", "maliyet": "Maliyetler", "ihale": "İhaleler"}
+
+
+# ---------- Excel'den aktarma ----------
+
+def sayfalari_oku(icerik):
+    """xls ya da xlsx -> [(sayfa adı, satırlar)]. Boş hücre None, tarih datetime olur."""
+    try:
+        if icerik.startswith(b"PK"):
+            from openpyxl import load_workbook
+            return [(w.title, [list(r) for r in w.iter_rows(min_row=1, min_col=1, values_only=True)]) for w in load_workbook(io.BytesIO(icerik), data_only=True).worksheets]
+        if icerik.startswith(b"\xd0\xcf\x11\xe0"):
+            import xlrd
+            k = xlrd.open_workbook(file_contents=icerik)
+
+            def hucre(h):
+                if h.ctype == 3:
+                    return xlrd.xldate_as_datetime(h.value, k.datemode)
+                return h.value if h.ctype in (1, 2) and h.value != "" else None
+            return [(w.name, [[hucre(h) for h in w.row(r)] for r in range(w.nrows)]) for w in k.sheets()]
+    except Exception:
+        s.kayit_tut()
+    raise s.Hata("Dosya okunamadı. Excel dosyası (xls ya da xlsx) seçin; şifreliyse şifresini kaldırın.")
+
+
+class Sayfa:
+    """Sınır dışı hücrede hata vermeyen okuyucu."""
+
+    def __init__(self, satirlar):
+        self.l = satirlar
+
+    def __len__(self):
+        return len(self.l)
+
+    def ham(self, r, c):
+        return self.l[r][c] if 0 <= r < len(self.l) and 0 <= c < len(self.l[r]) else None
+
+    def yazi(self, r, c):
+        h = self.ham(r, c)
+        if isinstance(h, float) and h.is_integer():
+            h = int(h)
+        return "" if h is None or isinstance(h, datetime) else " ".join(str(h).split())
+
+    def sayi(self, r, c):
+        h = self.ham(r, c)
+        return h if type(h) in (int, float) else None
+
+    def kurus(self, r, c):
+        h = self.sayi(r, c)
+        return None if h is None else round(h * 100)
+
+    def gun(self, r, c):
+        h = self.ham(r, c)
+        return h.date().isoformat() if isinstance(h, datetime) else h.isoformat() if isinstance(h, date) else ""
+
+
+def telefon_yaz(m):
+    """5000000001 -> 0500 000 00 01; telefon değilse boş."""
+    n = re.sub(r"\D", "", m)
+    if re.search(r"[^\W\d_]", m) or len(n) not in (10, 11) or (len(n) == 11 and n[0] != "0"):
+        return ""
+    n = n[-10:]
+    return f"0{n[:3]} {n[3:6]} {n[6:8]} {n[8:]}"
+
+
+def baslik_adi(m):
+    """AÇIK FIRIN -> Açık Fırın"""
+    return " ".join(k[0].replace("i", "İ").upper() + k[1:] for k in s.sade(m).split())
+
+
+def atolye_anahtari(ad):
+    """'Fırın Atölyesi' ile 'KAPALI FIRIN ATÖLYESİ' aynı atölyedir."""
+    k = " ".join(s.sade(ad).replace("atölyesi", "").split())
+    return "fırın" if k == "kapalı fırın" else k
+
+
+class Aktarma:
+    def __init__(self, b):
+        self.b, self.eklenen, self.atlanan, self.uyarilar, self.taninmayan = b, {}, {}, [], []
+
+    def ekle(self, tur, v, ayni=False, ad=""):
+        """Kayıt formla aynı denetimden geçer; geçemeyen satır atlanır ve nedeni gösterilir."""
+        if ayni:
+            self.atlanan[tur] = self.atlanan.get(tur, 0) + 1
+            return None
+        try:
+            kid = KAYDET[tur](self.b, v)
+        except s.Hata as h:
+            self.uyarilar.append(f"{ad or v.get('ad', '')}: {h} Bu satır aktarılmadı.")
+            return None
+        self.eklenen[tur] = self.eklenen.get(tur, 0) + 1
+        return kid
+
+    def rehber(self, sf, grup, kurum):
+        sutun = {s.sade(sf.yazi(0, c)): c for c in range(12) if sf.yazi(0, c)}
+        c = lambda *adlar: next((sutun[a] for a in adlar if a in sutun), -1)
+        ad_c, birim_c, yetkili_c = c("firma adı", "ad soyad"), c("birim"), c("firma yetkili", "yetkili")
+        tel_c, tel2_c, dahili_c, posta_c = c("telefon numarası", "telefon"), c("telefon numarası 2"), c("dahili telefon"), c("mail adresi", "e-posta")
+        kayitli = {tuple(k[a] for a in ("grup", "kurum", "ad", "yetkili", "telefon", "eposta")) for k in self.b.execute("SELECT * FROM rehber")}
+        for r in range(1, len(sf)):
+            ad = sf.yazi(r, ad_c)
+            if not ad:
+                continue
+            v = {"grup": grup, "ad": ad, "kurum": kurum, "birim": sf.yazi(r, birim_c), "yetkili": sf.yazi(r, yetkili_c), "dahili": sf.yazi(r, dahili_c)}
+            notlar, uyari = [], lambda m: self.uyarilar.append(f"{ad}: {m}")
+            for alan, sc in (("telefon", tel_c), ("telefon2", tel2_c)):
+                h = sf.yazi(r, sc)
+                v[alan] = telefon_yaz(h)
+                if h and not v[alan]:
+                    if re.search(r"\d", h):
+                        v[alan] = h
+                        uyari(f"telefon numarası eksik ya da fazla rakamlı görünüyor ({h}).")
+                    elif not v["yetkili"]:
+                        v["yetkili"] = h
+                        uyari(f"telefon sütununda isim vardı ({h}), yetkili olarak kaydedildi.")
+                    else:
+                        notlar.append(h)
+            posta = sf.yazi(r, posta_c)
+            if posta and "@" not in posta:
+                notlar.append(f"Diğer telefon: {telefon_yaz(posta)}" if telefon_yaz(posta) else posta)
+                uyari(f"e-posta sütununda e-posta yoktu ({posta}), notlara yazıldı.")
+            v["eposta"] = posta if "@" in posta else ""
+            for sc, hane, adi in ((c("vergi no"), 10, "vergi no"), (c("t.c. kimlik no"), 11, "T.C. kimlik no")):
+                n = sf.yazi(r, sc)
+                if not n:
+                    continue
+                alan = {10: "vkn", 11: "tckn"}.get(len(n)) if n.isdigit() else None
+                if not alan:
+                    notlar.append(f"Excel'deki {adi}: {n}")
+                    uyari(f"{adi} {hane} haneli olmalı, Excel'de {n} yazıyor. Notlara yazıldı.")
+                else:
+                    v[alan] = n
+                    if len(n) != hane:
+                        uyari(f"{adi} sütunundaki numara {len(n)} haneli, {'vergi no' if alan == 'vkn' else 'T.C. kimlik no'} olarak kaydedildi.")
+            v["dogum_tarihi"], v["notlar"] = sf.gun(r, c("doğum tarihi")), "\n".join(notlar)
+            anahtar = tuple(v[a] for a in ("grup", "kurum", "ad", "yetkili", "telefon", "eposta"))
+            self.ekle("rehber", v, anahtar in kayitli)
+            kayitli.add(anahtar)
+
+    def atolye_bul(self, ad):
+        return next((a for a in self.b.execute("SELECT * FROM atolye") if atolye_anahtari(a["ad"]) == atolye_anahtari(ad)), None)
+
+    def atolye(self, sf):
+        for r in range(1, len(sf)):
+            ad = sf.yazi(r, 0)
+            if not ad:
+                continue
+            v = {"ad": ad, "sef": sf.yazi(r, 2), "yedek1": sf.yazi(r, 3), "yedek2": sf.yazi(r, 4)}
+            var = self.atolye_bul(ad)
+            if var and not (var["sef"] or var["yedek1"] or var["yedek2"]):  # önce fiyat listesi aktarılmış: görevliler tamamlanır
+                s.yaz(self.b, "atolye", var["id"], {k: v[k] for k in ("sef", "yedek1", "yedek2")})
+            else:
+                self.ekle("atolye", v, bool(var))
+
+    def fiyat(self, sf):
+        for c in (0, 5):
+            atolye = kdv = None
+            for r in range(len(sf)):
+                h = sf.yazi(r, c)
+                m = re.match(r"(.+ATÖLYESİ)\s*\(?\s*KDV\s*%\s*(\d+)", h)
+                if m:
+                    kdv, var = int(m[2]), self.atolye_bul(m[1])
+                    atolye = var["id"] if var else self.ekle("atolye", {"ad": baslik_adi(m[1])})
+                    continue
+                haric, dahil = sf.kurus(r, c + 1), sf.kurus(r, c + 3)
+                if not h or not atolye or (haric is None and dahil is None):
+                    continue
+                if haric is None:
+                    haric = round(dahil * 100 / (100 + kdv))
+                if dahil is None:
+                    dahil = round(haric * (100 + kdv) / 100)
+                var = any(s.sade(u["ad"]) == s.sade(h) for u in self.b.execute("SELECT ad FROM urun WHERE atolye_id = ?", (atolye,)))
+                self.ekle("urun", {"atolye_id": atolye, "ad": h, "kdv": kdv, "haric": haric, "dahil": dahil}, var)
+
+    def maliyet(self, sf, bas, sutun, yil, ad):
+        c, v = sutun, {"ad": ad, "yil": yil, "kalemler": [], "imzalar": [], "talep": 0, "onceki": 0}
+        excel_toplam, r = None, bas + 1
+        while r < len(sf):
+            h, k = sf.yazi(r, c), sf.kurus(r, c + 3)
+            if h.startswith("TOPLAM"):
+                excel_toplam = k
+            elif h.startswith("TALEP"):
+                v["talep"] = k or 0
+            elif re.match(r"\d{4} YILI", h):
+                v["onceki"] = k or 0
+            elif h.startswith("ARADAKİ"):
+                r += 1
+                break
+            elif h and k is not None and excel_toplam is None:
+                v["kalemler"].append({"ad": h, "tutar": k, "not": sf.yazi(r, c + 5)})
+            r += 1
+        while r < len(sf):  # imzalar: ad satırı, altında görev, onun altında varsa parantezli açıklama
+            adlar = [(x, sf.yazi(r, x)) for x in range(12) if sf.yazi(r, x)]
+            if adlar:
+                for x, kisi in adlar:
+                    ek = sf.yazi(r + 2, x)
+                    v["imzalar"].append({"ad": kisi, "gorev": " ".join(filter(None, [sf.yazi(r + 1, x), ek if ek.startswith("(") else ""]))})
+                r += 2
+            r += 1
+        toplam = sum(k["tutar"] for k in v["kalemler"])
+        if excel_toplam is not None and excel_toplam != toplam:
+            self.uyarilar.append(f"{yil} {ad}: Excel'deki toplam {excel_toplam / 100:.2f}, satırların toplamı {toplam / 100:.2f}.")
+        self.ekle("maliyet", v, any(s.sade(m["ad"]) == s.sade(ad) for m in self.b.execute("SELECT ad FROM maliyet WHERE yil = ?", (yil,))))
+
+    def ihale(self, sf):
+        for c in (0, 5):
+            baslar = [r for r in range(len(sf)) if sf.yazi(r, c) == "İhale Tarihi"]
+            for sira, bas in enumerate(baslar):
+                son = baslar[sira + 1] - 1 if sira + 1 < len(baslar) else len(sf)
+                ust, kisim = sf.yazi(bas - 1, c), ""
+                if re.match(r"\d+\. ?KISIM", ust):
+                    ust, kisim = sf.yazi(bas - 2, c), ust
+                m = re.match(r"(.+?)\s*-\s*(\d{4}/\d+)$", ust)
+                v = {"ad": m[1] if m else ust, "ikn": m[2] if m else "", "kisim": kisim, "tarih": sf.gun(bas, c + 1), "kalemler": [], "teslimler": []}
+                kalemde, teslimde, excel_toplam = False, False, None
+                for r in range(bas + 1, son):
+                    h = sf.yazi(r, c)
+                    if h.startswith("Yaklaşık Maliyet"):
+                        v["yaklasik"] = sf.kurus(r, c + 1) or 0
+                        v["firma"] = sf.yazi(r + 1, c)
+                    elif h.startswith("Vergi Kimlik No"):
+                        for n in re.findall(r"\d+", sf.yazi(r, c + 1)):
+                            v["vkn" if len(n) == 10 else "tckn"] = n
+                    elif h == "Cinsi":
+                        kalemde = True
+                    elif h == "TOPLAM":
+                        excel_toplam, kalemde = sf.kurus(r, c + 3), False
+                    elif h.startswith("Tel:"):
+                        v["telefon"], kalemde = telefon_yaz(h[4:]) or h[4:].strip(), False
+                    elif h.startswith("Sözleşme Harcı"):
+                        v["pul_harc"], teslimde = "Tahsil Edildi" in h, False
+                    elif kalemde and h and sf.sayi(r, c + 1):
+                        v["kalemler"].append({"ad": h, "miktar": sf.sayi(r, c + 1), "fiyat": sf.kurus(r, c + 2) or 0})
+                    if sf.yazi(r, c + 1) == "Sözleşme Tarihi":
+                        v["sozlesme_tarihi"] = sf.gun(r, c + 3)
+                    if h.startswith("Mal Teslim"):
+                        teslimde = True
+                    if teslimde and (not h or h.startswith("Mal Teslim")) and sf.yazi(r, c + 1) and sf.gun(r, c + 3):
+                        v["teslimler"].append({"ad": sf.yazi(r, c + 1), "tarih": sf.gun(r, c + 3), "alindi": False})
+                etiket = " ".join(filter(None, [v["ikn"], kisim or v["ad"]]))
+                if excel_toplam is not None and excel_toplam != kalem_toplami(v["kalemler"]):
+                    self.uyarilar.append(f"{etiket}: Excel'deki toplam {excel_toplam / 100:.2f}, kalemlerin toplamı {kalem_toplami(v['kalemler']) / 100:.2f}.")
+                var = any((i["ikn"], s.sade(i["kisim"])) == (v["ikn"], s.sade(kisim)) and (v["ikn"] or (i["ad"], i["tarih"], i["firma"]) == (v["ad"], v["tarih"], v.get("firma", "")))
+                          for i in self.b.execute("SELECT * FROM ihale"))
+                self.ekle("ihale", v, var, etiket)
+
+    def sayfa(self, ad, satirlar):
+        """Sayfanın türünü adından değil içindeki başlıklardan tanır."""
+        sf = Sayfa(satirlar)
+        ust = [(r, c, sf.yazi(r, c)) for r in range(min(len(sf), 12)) for c in range(12) if sf.yazi(r, c)]
+        if not ust:
+            return
+        ilk = [s.sade(sf.yazi(0, c)) for c in range(12)]
+        if "atölye şefi" in ilk:
+            return self.atolye(sf)
+        if ilk[0] == "firma adı":
+            return self.rehber(sf, "firma", "")
+        if "ad soyad" in ilk and any(x.startswith("telefon") for x in ilk):
+            personel = s.sade(ad) == "personel"
+            return self.rehber(sf, "personel" if personel else "kurum", "" if personel else " ".join(ad.split()))
+        for r, c, h in ust:
+            m = re.match(r"(\d{4}) YILI (.+?) MALİYETİ", h)
+            if m:
+                return self.maliyet(sf, r, c, int(m[1]), m[2])
+            if re.match(r"\d{4} YILI YÖNETİM KURULU KARARLARI", h):
+                return None  # programda tutulmuyor (kullanıcı isteği)
+            if h == "İhale Tarihi":
+                return self.ihale(sf)
+            if re.search(r"ATÖLYESİ\s*\(?\s*KDV\s*%", h):
+                return self.fiyat(sf)
+        self.taninmayan.append(ad)
+
+
+def aktar(icerik):
+    """Dosyadaki tanınan bütün sayfaları ekler. Kayıtlı olanlara dokunmaz, önce yedek alır."""
+    sayfalar = sayfalari_oku(icerik)
+    s.yedekle(s.YEDEKLER / f"aktarma-oncesi-{datetime.now():%Y-%m-%d-%H%M%S-%f}.db")
+    for eski in sorted(s.YEDEKLER.glob("aktarma-oncesi-*.db"))[:-20]:
+        eski.unlink()
+    with closing(s.baglan()) as b, b:
+        a = Aktarma(b)
+        for ad, satirlar in sayfalar:
+            a.sayfa(ad, satirlar)
+    return {"eklenen": a.eklenen, "atlanan": a.atlanan, "uyarilar": a.uyarilar, "taninmayan": a.taninmayan}

@@ -1,8 +1,11 @@
 {
- "surum": "1.3",
- "boyut": 9984471,
- "sha256": "9a59fcbede34d3a1fe5079eabf6667fd2a7822363c376f773437f6f75c71324d",
+ "surum": "1.8",
+ "boyut": 10163229,
+ "sha256": "517bde32d7607f24c93a21c6605cc7b0670aaa3ed76767ad7b6f43bf5ed8f497",
  "yenilikler": [
-  "Karar pulu ve sözleşme harcı Firmalar'dan Sözleşmeler'e taşındı; sözleşme eklerken girilir."
+  "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
+  "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.",
+  "Her sayfada önceki sayfaya dönüş düğmesi var.",
+  "Excel'den Aktar: atölye, fiyat, maliyet, ihale ve telefon dosyalarını program kendisi okur."
  ]
 }

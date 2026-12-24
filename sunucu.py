@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import guncelle
+import isyurdu
 
 UYGULAMA = "bakim-onarim-takip"
 KAYNAK = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web"
@@ -95,7 +96,7 @@ def hazirla():
     for k in (VERI, DOSYALAR, YEDEKLER):
         k.mkdir(parents=True, exist_ok=True)
     with closing(baglan()) as b, b:
-        b.executescript(SEMA)
+        b.executescript(SEMA + isyurdu.SEMA)
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
@@ -345,7 +346,7 @@ KAYDET = {"kalem": kalem_kaydet, "firma": firma_kaydet, "sozlesme": sozlesme_kay
 
 def sil(v):
     tur, idler = v.get("tur"), v.get("idler")
-    if tur not in ("kalem", "firma", "sozlesme", "bakim", "odeme", "dosya") or not isinstance(idler, list) or not idler \
+    if tur not in ("kalem", "firma", "sozlesme", "bakim", "odeme", "dosya", *isyurdu.TABLOLAR) or not isinstance(idler, list) or not idler \
             or any(type(i) is not int for i in idler):
         raise Hata("Silinecek kayıt seçilmedi.")
     if tur == "kalem":
@@ -405,6 +406,7 @@ def durum():
     with closing(baglan()) as b:
         v = {t: [dict(r) for r in b.execute(f"SELECT * FROM {t} ORDER BY {s}")] for t, s in
              (("kalem", "id"), ("firma", "id"), ("sozlesme", "baslangic DESC, id DESC"), ("bakim", "ay, id"), ("odeme", "tarih, id"), ("dosya", "id"))}
+        v.update(isyurdu.oku(b))
     bugun = date.today().isoformat()
     kayitli = {(k["sozlesme_id"], k["ay"]): k["id"] for k in v["bakim"]}
     for d in v["dosya"]:
@@ -421,10 +423,51 @@ def durum():
     return v
 
 
-def excel(yil="", is_turu="", firma_id=""):
-    from openpyxl import Workbook
+def sayfa_ekle(kitap, ad, basliklar, satirlar, para=(), toplam=False):
+    """Başlıklı, süzgeçli, yazdırmaya hazır sayfa. para: tutar sütunları."""
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
+
+    ws = kitap.create_sheet(ad)
+    ws.append(basliklar)
+    for s in satirlar:
+        ws.append(s)
+    son = ws.max_row
+    for satir in ws.iter_rows(min_row=2):
+        for h in satir:
+            if isinstance(h.value, str):
+                h.data_type = "s"  # "=" ile başlayan metin formül sayılmasın
+                h.alignment = Alignment(wrap_text=True, vertical="top")
+            else:
+                h.alignment = Alignment(vertical="top")
+                if isinstance(h.value, datetime):
+                    h.number_format = "DD.MM.YYYY"
+    for s in para:
+        for r in range(2, son + 1):
+            ws.cell(r, s).number_format = "#,##0.00"
+    if toplam and satirlar:
+        ws.cell(son + 1, 1, "TOPLAM").font = Font(bold=True)
+        for s in para:
+            harf = get_column_letter(s)
+            h = ws.cell(son + 1, s, f"=SUM({harf}2:{harf}{son})")
+            h.font, h.number_format = Font(bold=True), "#,##0.00"
+    for i, baslik in enumerate(basliklar, 1):
+        h = ws.cell(1, i)
+        h.font, h.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F4E5F")
+        h.alignment = Alignment(wrap_text=True, vertical="center")
+        uzun = max([len(baslik)] + [10 if isinstance(s[i - 1], datetime) else len(str(s[i - 1] or "")) for s in satirlar])
+        ws.column_dimensions[get_column_letter(i)].width = min(max(uzun + 3, 11), 48)
+    ws.freeze_panes = "A2"
+    if satirlar:
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(basliklar))}{son}"
+    ws.page_setup.orientation, ws.page_setup.paperSize = "landscape", 9
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = "1:1"
+
+
+def excel(yil="", is_turu="", firma_id=""):
+    from openpyxl import Workbook
 
     v = durum()
     firmalar = {f["id"]: f for f in v["firma"]}
@@ -442,44 +485,7 @@ def excel(yil="", is_turu="", firma_id=""):
     kitap = Workbook()
     kitap.remove(kitap.active)
 
-    def sayfa(ad, basliklar, satirlar, para=(), toplam=False):
-        ws = kitap.create_sheet(ad)
-        ws.append(basliklar)
-        for s in satirlar:
-            ws.append(s)
-        son = ws.max_row
-        for satir in ws.iter_rows(min_row=2):
-            for h in satir:
-                if isinstance(h.value, str):
-                    h.data_type = "s"  # "=" ile başlayan metin formül sayılmasın
-                    h.alignment = Alignment(wrap_text=True, vertical="top")
-                else:
-                    h.alignment = Alignment(vertical="top")
-                    if isinstance(h.value, datetime):
-                        h.number_format = "DD.MM.YYYY"
-        for s in para:
-            for r in range(2, son + 1):
-                ws.cell(r, s).number_format = "#,##0.00"
-        if toplam and satirlar:
-            ws.cell(son + 1, 1, "TOPLAM").font = Font(bold=True)
-            for s in para:
-                harf = get_column_letter(s)
-                h = ws.cell(son + 1, s, f"=SUM({harf}2:{harf}{son})")
-                h.font, h.number_format = Font(bold=True), "#,##0.00"
-        for i, baslik in enumerate(basliklar, 1):
-            h = ws.cell(1, i)
-            h.font, h.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F4E5F")
-            h.alignment = Alignment(wrap_text=True, vertical="center")
-            uzun = max([len(baslik)] + [10 if isinstance(s[i - 1], datetime) else len(str(s[i - 1] or "")) for s in satirlar])
-            ws.column_dimensions[get_column_letter(i)].width = min(max(uzun + 3, 11), 48)
-        ws.freeze_panes = "A2"
-        if satirlar:
-            ws.auto_filter.ref = f"A1:{get_column_letter(len(basliklar))}{son}"
-        ws.page_setup.orientation, ws.page_setup.paperSize = "landscape", 9
-        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.print_title_rows = "1:1"
-
+    sayfa = lambda *a: sayfa_ekle(kitap, *a)
     evet = lambda x: "Evet" if x else "Hayır"
     donem = lambda s: f"{ay_adi(s['baslangic'])} - {ay_adi(s['bitis'])}"
     sayfa("Sözleşmeler",
@@ -600,7 +606,7 @@ class Istek(BaseHTTPRequestHandler):
     def oku(self):
         u = urlparse(self.path)
         s = {k: d[0] for k, d in parse_qs(u.query).items()}
-        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
+        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/isyurdu.js": ("isyurdu.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
                  "/logo.png": ("logo.png", "image/png"), "/bayrak.svg": ("bayrak.svg", "image/svg+xml")}
         if u.path in sabit:
             ad, tur = sabit[u.path]
@@ -614,6 +620,9 @@ class Istek(BaseHTTPRequestHandler):
         if u.path == "/api/excel":
             return self.indir(excel(s.get("yil", ""), s.get("is", ""), s.get("firma", "")), f"Bakım Onarım Raporu {date.today():%d.%m.%Y}.xlsx",
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        if u.path == "/api/liste":
+            govde = isyurdu.excel(s.get("tur", ""))
+            return self.indir(govde, f"{isyurdu.EXCEL_ADI[s['tur']]} {date.today():%d.%m.%Y}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if u.path == "/api/yedek":
             return self.indir(tam_yedek(), f"Bakım Takip Yedek {datetime.now():%Y-%m-%d %H%M}.zip", "application/zip")
         m = re.fullmatch(r"/dosya/(\d+)", u.path)
@@ -645,15 +654,18 @@ class Istek(BaseHTTPRequestHandler):
         if u.path == "/api/dosya":
             s = {k: d[0] for k, d in parse_qs(u.query).items()}
             return self.yanit({"id": dosya_ekle(s.get("tur"), int(s.get("id", "0")), s.get("ad", ""), self.govde)})
+        if u.path == "/api/aktar":
+            return self.yanit(isyurdu.aktar(self.govde))
         v = json.loads(self.govde or b"{}")
         if u.path == "/api/sil":
             return self.yanit({"silinen": sil(v)})
         ad = u.path.removeprefix("/api/")
-        if ad not in KAYDET:
+        kaydet = KAYDET.get(ad) or isyurdu.KAYDET.get(ad)
+        if not kaydet:
             return self.yanit({"hata": "Sayfa bulunamadı"}, kod=404)
         with closing(baglan()) as b:
             with b:
-                kid = KAYDET[ad](b, v)
+                kid = kaydet(b, v)
         self.yanit({"id": kid})
 
 

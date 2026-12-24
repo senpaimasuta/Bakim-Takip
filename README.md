@@ -1,6 +1,11 @@
-# Bakım ve Onarım Takip
+# İşyurdu Satın Alma
 
-Yıllık bakım sözleşmeleri için kayıtları bilgisayarda tutan, internetsiz de çalışan Windows programı: aylık bakım takibi, geciken bakım uyarısı, sözleşme ve evrak saklama, parçalı ödemeler, arşiv, Excel ve yazdırılabilir hesap özeti.
+Kayıtları bilgisayarda tutan, internetsiz de çalışan Windows programı.
+
+- **Sözleşmeler:** yıllık bakım ve onarım sözleşmeleri, aylık bakım takibi, geciken bakım uyarısı, evrak saklama, parçalı ödemeler, arşiv ve yazdırılabilir hesap özeti.
+- **Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi:** elle girilir ya da Excel dosyalarından aktarılır.
+
+Programın eski adı Bakım ve Onarım Takip'ti; dosya ve klasör adları aynı kaldı.
 
 ## Kurulum
 
@@ -17,7 +22,7 @@ Python 3.12 gerekir.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
-.\.venv\Scripts\python test_sunucu.py
+.\.venv\Scripts\python -m unittest test_sunucu test_isyurdu.Isyurdu
 .\derle.ps1
 ```
 
