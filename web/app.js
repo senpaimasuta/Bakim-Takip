@@ -4,12 +4,16 @@ const $$ = (s, k = document) => [...k.querySelectorAll(s)];
 let ISLER = {};                     // bakım kalemleri: anahtar -> ad (kullanıcı ekler, ekrana e() ile yazılır)
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const DURUM = { yapildi: "Yapıldı", gecikti: "Gecikti", bu_ay: "Bu ay bekliyor", gelecek: "Bekliyor" };
-const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme" };
+const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme", rehber: "rehber kaydı", atolye: "atölye", urun: "ürün", maliyet: "maliyet", ihale: "ihale" };
 
 let V = null;                       // sunucudaki bütün kayıtlar
 let secim = { tur: "", idler: new Set() };
 // Simgeler: Lucide (ISC lisansı), https://lucide.dev
 const SIMGE = {
+  ev: "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/><path d='M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
+  sol: "<path d='m12 19-7-7 7-7'/><path d='M19 12H5'/>",
+  kasa: "<path d='M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z'/><path d='M12 22V12'/><path d='m3.3 7 8.7 5 8.7-5'/>",
+  telefon: "<path d='M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'/>",
   anahtar: "<path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/>",
   pano: "<rect width='7' height='9' x='3' y='3' rx='1'/><rect width='7' height='5' x='14' y='3' rx='1'/><rect width='7' height='9' x='14' y='12' rx='1'/><rect width='7' height='5' x='3' y='16' rx='1'/>",
   jenerator: "<path d='M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z'/>",
@@ -324,23 +328,38 @@ function odemeler() {
 const yedek = () => ({ b: "Yedekleme", a: "Kayıtların ve belgelerin yedeği", h: `<section class="kart"><h2>Yedek al</h2><p style="margin-bottom:14px;max-width:70ch">Bütün kayıtlar ve yüklenen belgeler tek bir zip dosyasında iner. Dosyayı USB belleğe ya da başka bir bilgisayara kopyalayın.</p><a class="dugme birincil" href="/api/yedek" download>${ik("indir")}Yedeği İndir</a></section>
   <section class="kart"><h2>Yedekten dönmek</h2><p style="max-width:70ch">Programı kapatın, bir iki dakika bekleyin ve zip dosyasının içindekileri programın yanındaki <strong>Veri</strong> klasörüne çıkarın. Yedekten sonra girilen kayıtlar kaybolur.</p></section>
   <section class="kart"><h2>Kayıtların yeri</h2><p style="overflow-wrap:anywhere">${e(V.konum)}</p></section>` });
-const yok = ad => ({ b: `${ad} bulunamadı`, a: "", h: `<section class="kart bos"><p>${ad} bulunamadı. Silinmiş olabilir.</p><a href="#/">Genel bakışa dön</a></section>` });
-const tumYillar = () => [...new Set([V.bugun.slice(0, 4), ...V.sozlesme.flatMap(s => s.aylar.map(a => a.ay.slice(0, 4))), ...V.odeme.map(o => o.tarih.slice(0, 4))])].sort().reverse();
+const yok = ad => ({ b: `${ad} bulunamadı`, a: "", h: `<section class="kart bos"><p>${ad} bulunamadı. Silinmiş olabilir.</p><a href="#/">Ana menüye dön</a></section>` });
+const tumYillar = () => [...new Set([V.bugun.slice(0, 4), ...V.sozlesme.flatMap(s => s.aylar.map(a => a.ay.slice(0, 4))), ...V.odeme.map(o => o.tarih.slice(0, 4)), ...V.ihale.map(i => i.tarih.slice(0, 4)), ...V.maliyet.map(m => String(m.yil))])].sort().reverse();
 
+let menuAcik = {};                  // elle açılıp kapatılan menü başlıkları; sayfa değişince menü o sayfaya göre açılır
 function ciz() {
   const odak = document.activeElement?.closest("#sayfa") && document.activeElement.id, imlec = odak === "ara" ? $("#ara").selectionStart : null;
   const [, sayfa = "", a] = location.hash.split("/"), gecikme = uyarilar().filter(x => x.sira === 0), acik = sayfa === "sozlesme" ? sozlesme(+a) : null;
   const bag = (h, simge, ad, aktif, n = 0, renk = "") => `<a href="#/${h}" ${aktif ? 'aria-current="page"' : ""}>${ik(simge, renk)}${ad}${n ? `<span class="sayi" title="Geciken bakım">${n}</span>` : ""}</a>`, grup = ad => `<p class="grup">${ad}</p>`;
-  $("#menu").innerHTML = grup("Genel") + bag("", "pano", "Genel Bakış & Raporlar", !sayfa) + grup("Bakım Kalemleri (Aktif Sözleşmeler)")
-    + (aktifKalemler().map(k => bag("is/" + k, SIMGE[k] ? k : "anahtar", `<span>${e(ISLER[k])} Bakım & Onarım</span>`, sayfa === "is" && a === k, gecikme.filter(x => x.is === k).length, isSinif(k))).join("") || `<p class="menu-not">Aktif sözleşme yok.</p>`)
-    + `<button type="button" class="menu-ekle" data-kalem="0">${ik("arti")}Yeni Bakım Kalemi</button>`
-    + grup("Yönetim") + bag("firmalar", "bina", "Firmalar", sayfa.startsWith("firma")) + bag("sozlesmeler", "sozlesme", "Sözleşmeler & Evraklar", sayfa === "sozlesmeler" || (acik && !arsivde(acik))) + bag("bakimlar", "takvim", "Tüm Aylık Bakımlar", sayfa === "bakimlar")
-    + bag("odemeler", "cuzdan", "Ödemeler (Parçalı Takip)", sayfa === "odemeler") + bag("arsiv", "arsiv", "Arşiv", sayfa === "arsiv" || (acik && arsivde(acik))) + bag("raporlar", "yazici", "Raporlar & Çıktı", sayfa === "raporlar");
+  // Bakım & onarımın bütün sayfaları "Sözleşmeler"in altındadır; o bölümdeyken açılır
+  // Eklenen her sözleşme (dönemi bitene kadar) Sözleşmeler & Evraklar'ın altında, yalnız o sayfadayken açılır
+  const sozlesmeMenu = V.sozlesme.filter(s => !arsivde(s)).sort((x, y) => ISLER[x.is_turu].localeCompare(ISLER[y.is_turu], "tr") || x.baslangic.localeCompare(y.baslangic)).map(s =>
+    bag("sozlesme/" + s.id, SIMGE[s.is_turu] ? s.is_turu : "anahtar", `<span class="menu-soz" title="${e(`${ISLER[s.is_turu]}, ${firma(s.firma_id).ad}, ${s.no}`)}">${e(ISLER[s.is_turu])}<small>${e(firma(s.firma_id).ad)}, ${e(s.no)}</small></span>`, acik === s, s.aylar.filter(x => x.durum === "gecikti").length, isSinif(s.is_turu))).join("");
+  // yerinde: başlığın sayfası zaten açık, tıklamak yalnız menüyü açıp kapatır
+  const acilir = (b, ad, acikMi, yerinde) => b.replace("<a ", `<a data-acilir="${ad}" ${yerinde ? "data-yerinde" : ""} aria-expanded="${!!acikMi}" `).replace("</a>", `<span class="ac" title="Aç / kapat">${ik("ok")}</span></a>`);
+  const evrakMenu = () => {
+    const altta = acik && !arsivde(acik), acikMi = sozlesmeMenu && (menuAcik.sozlesmeler ?? (sayfa === "sozlesmeler" || altta)), b = bag("sozlesmeler", "sozlesme", "Sözleşmeler & Evraklar", sayfa === "sozlesmeler" || (altta && !acikMi));
+    return `<div class="${acikMi ? "acik" : ""}">${sozlesmeMenu ? acilir(b, "sozlesmeler", acikMi, sayfa === "sozlesmeler") : b}${acikMi ? `<div class="alt-menu">${sozlesmeMenu}</div>` : ""}</div>`;
+  };
+  const altMenu = () => bag("genel", "pano", "Genel Bakış & Raporlar", sayfa === "genel")
+    + bag("firmalar", "bina", "Firmalar", sayfa.startsWith("firma")) + evrakMenu() + bag("bakimlar", "takvim", "Tüm Aylık Bakımlar", sayfa === "bakimlar")
+    + bag("odemeler", "cuzdan", "Ödemeler (Parçalı Takip)", sayfa === "odemeler") + bag("arsiv", "arsiv", "Arşiv", sayfa === "arsiv" || (acik && arsivde(acik))) + bag("raporlar", "yazici", "Raporlar & Çıktı", sayfa === "raporlar")
+    + `<button type="button" class="menu-ekle" data-kalem="0">${ik("arti")}Yeni Bakım Kalemi</button>`;
+  $("#menu").innerHTML = bag("", "ev", "Ana Menü", !sayfa) + BOLUM.map(m => {
+    const icinde = sayfa === m.h || m.alt.includes(sayfa), acikMi = menuAcik.genel ?? icinde;
+    return m.h !== "genel" ? bag(m.h, m.simge, m.ad, icinde) : `<div class="${acikMi ? "acik" : ""}">${acilir(bag(m.h, m.simge, m.ad, icinde && !acikMi, acikMi ? 0 : gecikme.length), "genel", acikMi, icinde)}${acikMi ? `<div class="alt-menu">${altMenu()}</div>` : ""}</div>`;
+  }).join("");
+  $("#menu [aria-current]")?.scrollIntoView({ block: "nearest" });
   const yillar = tumYillar();
   if (!yillar.includes(yil)) yil = "";
   $("#yil").innerHTML = `<option value="">Tüm Yıllar</option>` + yillar.map(y => `<option ${y === yil ? "selected" : ""}>${y}</option>`).join("");
-  const p = sayfa === "is" && ISLER[a] ? bakimlar(a) : ({ bakimlar: () => bakimlar(), sozlesmeler, sozlesme: () => sozlesmeSayfasi(+a), odemeler, arsiv, firmalar, firma: () => firmaSayfasi(+a), raporlar, yedek }[sayfa] || genelBakis)();
-  $("#baslik").textContent = p.b; $("#altbaslik").textContent = p.a; $("#yil").hidden = !p.yil;
+  const p = sayfa === "is" && ISLER[a] ? bakimlar(a) : ({ bakimlar: () => bakimlar(), sozlesmeler, sozlesme: () => sozlesmeSayfasi(+a), odemeler, arsiv, firmalar, firma: () => firmaSayfasi(+a), raporlar, yedek, genel: genelBakis, ...EK_SAYFA }[sayfa] || anaMenu)(a);
+  $("#baslik").textContent = p.b; $("#altbaslik").textContent = p.a; $("#yil").hidden = !p.yil; $("#geri").hidden = !sayfa;
   $("#uyari-hap").hidden = !gecikme.length; $("#uyari-hap span").textContent = `${gecikme.length} geciken bakım uyarısı var!`;
   $("#sayfa").innerHTML = p.h;
   secimGoster();
@@ -398,7 +417,7 @@ function kalemFormu(id) {
   const n = k => V.sozlesme.filter(s => s.is_turu === k.anahtar).length;
   formAc(id ? "Bakım Kaleminin Adını Değiştir" : "Yeni Bakım Kalemi Ekle",
     kutu("ad", "Bakım Kaleminin Adı", V.kalem.find(k => k.id === id)?.ad, { genis: 1, zorunlu: 1, ek: 'maxlength="40" placeholder="Örn: Klima"' }) +
-    (id ? "" : `<p class="bilgi-kutu">Kalem, <strong>aktif sözleşmesi olunca</strong> sol menüde görünür. Kaydettikten sonra Sözleşmeler sayfasından sözleşmesini ekleyin.</p>
+    (id ? "" : `<p class="bilgi-kutu">Kalem, sol menüde <strong>sözleşmesi eklenince</strong>, Sözleşmeler & Evraklar başlığının altında görünür. Kaydettikten sonra Sözleşmeler sayfasından sözleşmesini ekleyin.</p>
     <div class="bolum"><span class="etiket">Kayıtlı Bakım Kalemleri</span><ul class="dosyalar">${V.kalem.map(k => `<li><span>${isRozet(k.anahtar)} <span class="soluk">${n(k) ? `${n(k)} sözleşme` : "Sözleşme yok"}</span></span><span>${simgeDugme(`type="button" data-kalem="${k.id}"`, "kalem", "Adını değiştir")}${n(k) ? "" : simgeDugme(`type="button" data-sil="kalem|${k.id}"`, "cop", "Sil", "k")}</span></li>`).join("")}</ul></div>`),
     async (x, kid) => (await istek("/api/kalem", { id: kid || id || null, ad: x.ad.value })).id, { tamam: id ? "Bakım kaleminin adı değişti." : "Bakım kalemi eklendi." });
 }
@@ -417,8 +436,9 @@ function giderOku(x) {
   return v;
 }
 
-function firmaFormu(id) {
-  const f = id ? firma(id) : { kimlik_turu: "VKN" };
+/** taslak: rehberden gelen bilgilerle doldurulmuş yeni firma */
+function firmaFormu(id, taslak) {
+  const f = id ? firma(id) : taslak || { kimlik_turu: "VKN" };
   formAc(id ? "Firma Bilgilerini Düzenle" : "Yeni Firma Ekle",
     kutu("ad", "Firma Adı / Ünvanı", f.ad, { genis: 1, zorunlu: 1 }) +
     secKutu("kimlik_turu", "Vergi / Kimlik Tipi", secenek("VKN", "Vergi No (10 Hane)", f.kimlik_turu === "VKN") + secenek("TCKN", "TCKN (11 Hane - Şahıs Firması)", f.kimlik_turu === "TCKN"), { zorunlu: 1 }) +
@@ -467,7 +487,7 @@ function sozlesmeFormu(is, id, kaynak) {
       return (await istek("/api/sozlesme", { id: kid || id || null, no: x.no.value, is_turu: x.is_turu.value, firma_id: +x.firma_id.value, tarih: x.tarih.value, baslangic: x.baslangic.value, bitis: x.bitis.value, bedel: paraOku(x, "bedel", "Sözleşme tutarı"), notlar: x.notlar.value, ...giderOku(x) })).id;
     },
     {
-      dosyaTur: "sozlesme", tamam: id ? "Sözleşme güncellendi." : "Sözleşme kaydedildi, aylık bakım satırları oluştu.",
+      dosyaTur: "sozlesme", tamam: id ? "Sözleşme güncellendi." : "Sözleşme kaydedildi, sol menüde Sözleşmeler & Evraklar'ın altına eklendi.",
       kur: x => {
         giderKur(x);
         x.baslangic.addEventListener("change", () => { if (x.baslangic.value) x.bitis.value = ayEkle(x.baslangic.value, 11); });   // yıllık sözleşme: bitiş kendiliğinden 12. ay
@@ -544,6 +564,7 @@ function onayla(baslik, metin, dugme, sinif = "tehlike dolu", simge = "ucgen") {
 }
 async function kayitSil(tur, idler) {
   const n = idler.length, kapsam = [];
+  if (tur === "atolye") { const u = V.urun.filter(x => idler.includes(x.atolye_id)).length; if (u) kapsam.push(`${u} ürün fiyatı`); }
   if (tur === "firma" || tur === "sozlesme") {
     const s = V.sozlesme.filter(x => idler.includes(tur === "firma" ? x.firma_id : x.id)).map(x => x.id);
     if (tur === "firma" && s.length) kapsam.push(`${s.length} sözleşme`);
@@ -551,7 +572,7 @@ async function kayitSil(tur, idler) {
     if (b) kapsam.push(`${b} bakım kaydı`);
     if (o) kapsam.push(`${o} ödeme`);
   }
-  const ad = tur === "kalem" ? idler.map(i => V.kalem.find(k => k.id === i).ad) : tur === "firma" ? idler.map(i => firma(i).ad) : tur === "sozlesme" ? idler.map(i => sozlesme(i).no) : tur === "bakim" ? idler.map(i => ayAdi(bakim(i).ay)) : idler.map(i => tl(V.odeme.find(o => o.id === i).tutar));
+  const ad = EK_SIL[tur] ? idler.map(i => EK_SIL[tur](V[tur].find(k => k.id === i))) : tur === "kalem" ? idler.map(i => V.kalem.find(k => k.id === i).ad) : tur === "firma" ? idler.map(i => firma(i).ad) : tur === "sozlesme" ? idler.map(i => sozlesme(i).no) : tur === "bakim" ? idler.map(i => ayAdi(bakim(i).ay)) : idler.map(i => tl(V.odeme.find(o => o.id === i).tutar));
   if (!await onayla(`${n} ${TUR_ADI[tur]} silinsin mi?`, `<p>${ad.slice(0, 8).map(e).join(", ")}${n > 8 ? ` ve ${n - 8} kayıt daha` : ""}</p>${kapsam.length ? `<p style="margin-top:10px"><strong>Bunlara bağlı ${kapsam.join(", ")} da silinecek.</strong></p>` : ""}`, `${n} kaydı sil`)) return false;
   const v = await istek("/api/sil", { tur, idler });
   secim.idler.clear(); await yenile(); bildir(`${v.silinen} ${TUR_ADI[tur]} silindi.`);
@@ -611,7 +632,19 @@ $("#tema").onclick = () => {
 temaYaz();
 $("#yedek-indir").insertAdjacentHTML("afterbegin", ik("indir")); $("#yedek-don").insertAdjacentHTML("afterbegin", ik("geri")); $("#uyari-hap").insertAdjacentHTML("afterbegin", ik("zil"));
 $("#yil").onchange = ev => { yil = ev.target.value; ciz(); };
-addEventListener("hashchange", () => { secim.idler.clear(); ciz(); scrollTo(0, 0); });
+// Geri düğmesi: programda gezilen sayfa sayısı tutulur; önceki sayfa yoksa ana menüye döner
+let derinlik = history.state?.d ?? 0;
+history.replaceState({ d: derinlik }, "");
+$("#geri").insertAdjacentHTML("afterbegin", ik("sol"));
+$("#geri").onclick = () => { if (derinlik > 0) history.back(); else location.hash = "#/"; };
+$("#menu").addEventListener("click", ev => {
+  const h = ev.target.closest("[data-acilir]");
+  if (!h || !(ev.target.closest(".ac") || "yerinde" in h.dataset)) return;
+  ev.preventDefault();
+  const ad = h.dataset.acilir;
+  menuAcik[ad] = h.getAttribute("aria-expanded") !== "true"; ciz(); $(`[data-acilir="${ad}"]`)?.focus();
+});
+addEventListener("hashchange", () => { menuAcik = {}; derinlik = history.state?.d ?? derinlik + 1; history.replaceState({ d: derinlik }, ""); secim.idler.clear(); ciz(); scrollTo(0, 0); });
 
 // ---------- güncelleme ----------
 let SR = null;
