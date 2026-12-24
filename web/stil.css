@@ -203,6 +203,9 @@ dialog footer { padding: 14px 24px; border-top: 1px solid var(--cizgi); display:
 .onay-ic { display: flex; gap: 12px; padding: 24px 24px 10px; overflow: auto; }
 .onay-ic i { padding: 10px; border-radius: 12px; background: var(--kirmizi-z); color: var(--kirmizi); align-self: start; display: grid; }
 .onay-ic i .ik { width: 20px; height: 20px; }
+.onay-ic i:has(+ div progress), form:has(.birincil) > .onay-ic i { background: var(--ust-zemin); color: var(--mavi); }
+.onay-ic ul { margin: 8px 0; padding-left: 18px; }
+.onay-ic progress { width: 100%; margin: 14px 0; accent-color: #0284c7; }
 .onay-ic p { color: var(--ikincil); margin-top: 4px; }
 dialog.dar footer { border: 0; }
 .alanlar { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

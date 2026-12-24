@@ -537,9 +537,9 @@ function odemeFormu(sid, id) {
 }
 
 // ---------- silme ----------
-function onayla(baslik, metin, dugme) {
+function onayla(baslik, metin, dugme, sinif = "tehlike dolu", simge = "ucgen") {
   const p = $("#onay");
-  p.innerHTML = `<form method="dialog"><div class="onay-ic"><i>${ik("ucgen")}</i><div><h2>${baslik}</h2>${metin}</div></div><footer><button class="duz" value="">İptal</button><button class="tehlike dolu" value="evet">${dugme}</button></footer></form>`;
+  p.innerHTML = `<form method="dialog"><div class="onay-ic"><i>${ik(simge)}</i><div><h2>${baslik}</h2>${metin}</div></div><footer><button class="duz" value="">İptal</button><button class="${sinif}" value="evet">${dugme}</button></footer></form>`;
   p.returnValue = ""; p.showModal();
   return new Promise(r => p.onclose = () => r(p.returnValue === "evet"));
 }
@@ -613,6 +613,33 @@ temaYaz();
 $("#yedek-indir").insertAdjacentHTML("afterbegin", ik("indir")); $("#yedek-don").insertAdjacentHTML("afterbegin", ik("geri")); $("#uyari-hap").insertAdjacentHTML("afterbegin", ik("zil"));
 $("#yil").onchange = ev => { yil = ev.target.value; ciz(); };
 addEventListener("hashchange", () => { secim.idler.clear(); ciz(); scrollTo(0, 0); });
+
+// ---------- güncelleme ----------
+let SR = null;
+async function surumBak() {
+  try { SR = await istek("/api/surum"); } catch { return; }
+  $("#surum").textContent = `Sürüm ${SR.surum}`;
+  const d = $("#guncelle"); d.hidden = !SR.yeni;
+  if (SR.yeni) { d.innerHTML = `${ik("indir")}Güncelle`; d.title = `Yeni sürüm var: ${SR.yeni.surum}`; }
+}
+surumBak(); setTimeout(surumBak, 4000); setTimeout(surumBak, 12000); setInterval(surumBak, 600000);
+$("#guncelle").onclick = async () => {
+  const y = SR.yeni, ilk = SR.acilis, p = $("#onay");
+  if (!await onayla(`Sürüm ${e(y.surum)} kurulsun mu?`, `${y.yenilikler.length ? `<ul>${y.yenilikler.map(m => `<li>${e(m)}</li>`).join("")}</ul>` : ""}<p>Kayıtlarınız silinmez, önce yedekleri alınır. Program kısa süre kapanıp bu pencerede yeniden açılır.</p>`, "Güncelle", "birincil", "indir")) return;
+  try { await istek("/api/guncelle", {}); } catch (x) { return bildir(x.message, true); }
+  p.innerHTML = `<div class="onay-ic"><i>${ik("indir")}</i><div><h2>Güncelleniyor</h2><p role="status"></p><progress max="100"></progress></div></div>`;
+  p.oncancel = ev => ev.preventDefault(); p.showModal();
+  const yaz = m => { const s = $("p", p); if (s.textContent !== m) s.textContent = m; };
+  for (let i = 0; ; i++) {
+    let v = null;
+    try { v = await (await fetch("/api/surum")).json(); } catch {}
+    if (v && v.acilis !== ilk) return location.reload();
+    if (v?.hata && !v.asama) { p.oncancel = null; p.close(); return bildir(v.hata, true); }
+    if (v?.asama === "iniyor") { yaz("Yeni sürüm indiriliyor…"); $("progress", p).value = v.yuzde; }
+    else { yaz(i > 180 ? "Beklenenden uzun sürdü. Bu pencereyi kapatıp programı yeniden açın." : "Kuruluyor. Pencereyi kapatmayın, program birazdan kendiliğinden açılır."); $("progress", p).removeAttribute("value"); }
+    await new Promise(r => setTimeout(r, 700));
+  }
+};
 
 // Program, pencere kapanınca kendini kapatır.
 const ses = () => fetch("/api/ses", { method: "POST" }).catch(() => {});
