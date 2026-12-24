@@ -252,7 +252,7 @@ function firmaSayfasi(id) {
   if (!f) return yok("Firma");
   const s = V.sozlesme.filter(x => x.firma_id === id), alan = (a, d) => `<div><dt>${a}</dt><dd>${e(d) || '<span class="soluk">Girilmedi</span>'}</dd></div>`;
   return { b: f.ad, a: `${f.no}, ${f.kimlik_turu} ${f.kimlik_no}`, h: `<div class="arac"><a class="kucuk" href="#/firmalar">Tüm firmalar</a><button class="birincil" data-firma="${f.id}">${ik("kalem")}Firma Bilgilerini Düzenle</button></div>
-  <section class="kart"><dl class="bilgi">${alan("Vergi dairesi", f.vergi_dairesi)}${alan("Telefon", f.telefon)}${alan("E-posta", f.eposta)}${alan("Görüşülecek kişi", [f.yetkili_ad, f.yetkili_gorev].filter(Boolean).join(", "))}${alan("Kişinin telefonu", f.yetkili_tel)}${alan("Adres", f.adres)}${f.notlar ? alan("Notlar", f.notlar) : ""}</dl></section>
+  <section class="kart"><dl class="bilgi">${f.kimlik_turu === "TCKN" ? alan("Doğum tarihi", tarih(f.dogum_tarihi)) : ""}${alan("Vergi dairesi", f.vergi_dairesi)}${alan("Telefon", f.telefon)}${alan("E-posta", f.eposta)}${alan("Görüşülecek kişi", [f.yetkili_ad, f.yetkili_gorev].filter(Boolean).join(", "))}${alan("Kişinin telefonu", f.yetkili_tel)}${alan("Adres", f.adres)}${f.notlar ? alan("Notlar", f.notlar) : ""}</dl></section>
   ${s.length ? s.map(x => `<section class="kart"><div class="ust" style="border-bottom:1px solid var(--cizgi);padding-bottom:12px"><div class="dugmeler"><a class="no" href="#/sozlesme/${x.id}">${e(x.no)}</a>${isRozet(x.is_turu)}</div><span class="soluk kucuk">${donem(x)}</span></div>${maliBolum(x)}</section>`).join("") : `<section class="kart bos">Karar pulu, harç ve ödemeler sözleşmeye bağlıdır. Bu firmayla sözleşme girildiğinde burada görünür.</section>`}` };
 }
 
@@ -424,6 +424,7 @@ function firmaFormu(id) {
     kutu("ad", "Firma Adı / Ünvanı", f.ad, { genis: 1, zorunlu: 1 }) +
     secKutu("kimlik_turu", "Vergi / Kimlik Tipi", secenek("VKN", "Vergi No (10 Hane)", f.kimlik_turu === "VKN") + secenek("TCKN", "TCKN (11 Hane - Şahıs Firması)", f.kimlik_turu === "TCKN"), { zorunlu: 1 }) +
     kutu("kimlik_no", "Vergi Numarası", f.kimlik_no, { zorunlu: 1, mono: 1, ek: 'inputmode="numeric"', not: " " }) +
+    kutu("dogum_tarihi", "Kişinin Doğum Tarihi", f.dogum_tarihi, { tur: "date", zorunlu: 1, ek: `min="1900-01-01" max="${V.bugun}"` }) +
     kutu("vergi_dairesi", "Vergi Dairesi", f.vergi_dairesi) + kutu("telefon", "Firma İletişim Telefonu", f.telefon, { tur: "tel", ek: 'placeholder="0368 000 00 00"' }) +
     kutu("eposta", "E-posta Adresi", f.eposta) + kutu("yetkili_gorev", "Yetkili Kişinin Görevi", f.yetkili_gorev) +
     kutu("adres", "Adres", f.adres, { genis: 1, cok: 1 }) +
@@ -432,7 +433,7 @@ function firmaFormu(id) {
     kutu("notlar", "Notlar", f.notlar, { genis: 1, cok: 1 }),
     async (x, kid) => {
       const gider = mali.map(s => giderOku(x, s.id));      // tutar yanlışsa hiçbir şey kaydedilmeden durur
-      const v = await istek("/api/firma", { id: kid || id || null, ...oku(x, "ad", "kimlik_turu", "kimlik_no", "vergi_dairesi", "telefon", "eposta", "adres", "yetkili_ad", "yetkili_gorev", "yetkili_tel", "notlar") });
+      const v = await istek("/api/firma", { id: kid || id || null, ...oku(x, "ad", "kimlik_turu", "kimlik_no", "dogum_tarihi", "vergi_dairesi", "telefon", "eposta", "adres", "yetkili_ad", "yetkili_gorev", "yetkili_tel", "notlar") });
       for (const g of gider) await istek("/api/gider", g);
       return v.id;
     }, {
@@ -443,6 +444,7 @@ function firmaFormu(id) {
           const tc = x.kimlik_turu.value === "TCKN", h = tc ? 11 : 10, no = x.kimlik_no, n = $("#n-kimlik_no", x);
           no.value = no.value.replace(/\D/g, "").slice(0, h);
           $("label[for=a-kimlik_no]", x).textContent = tc ? "TC Kimlik No (11 Hane)" : "Vergi Numarası (10 Hane)";
+          x.dogum_tarihi.closest(".alan").hidden = !tc;
           const supheli = tc && no.value.length === 11 && !tcknTutarli(no.value);
           n.className = supheli ? "uyar" : ""; n.textContent = supheli ? "Bu numara geçerli bir TCKN gibi görünmüyor, kontrol edin." : `Tam olarak ${h} rakam girilmelidir (${no.value.length} / ${h}).`;
         };
