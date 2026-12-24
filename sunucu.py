@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS firma (
   kimlik_turu TEXT NOT NULL CHECK (kimlik_turu IN ('VKN','TCKN')), kimlik_no TEXT NOT NULL UNIQUE,
   vergi_dairesi TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', eposta TEXT NOT NULL DEFAULT '',
   adres TEXT NOT NULL DEFAULT '', yetkili_ad TEXT NOT NULL DEFAULT '', yetkili_gorev TEXT NOT NULL DEFAULT '',
-  yetkili_tel TEXT NOT NULL DEFAULT '', notlar TEXT NOT NULL DEFAULT '');
+  yetkili_tel TEXT NOT NULL DEFAULT '', notlar TEXT NOT NULL DEFAULT '', dogum_tarihi TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS sozlesme (
   id INTEGER PRIMARY KEY AUTOINCREMENT, no TEXT NOT NULL UNIQUE, is_turu TEXT NOT NULL,
   firma_id INTEGER NOT NULL REFERENCES firma(id) ON DELETE CASCADE,
@@ -96,9 +96,15 @@ def hazirla():
         b.executescript(SEMA)
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
-        eski = "odeme_id" not in [s["name"] for s in b.execute("PRAGMA table_info(dosya)")]
-    if eski:
+        yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
+        dekont_yok, dogum_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi")
+    if dekont_yok or dogum_yok:
+        yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
+    if dekont_yok:
         dekont_alani_ekle()
+    if dogum_yok:
+        with closing(baglan()) as b, b:
+            b.execute("ALTER TABLE firma ADD COLUMN dogum_tarihi TEXT NOT NULL DEFAULT ''")
     gunluk = YEDEKLER / f"gunluk-{date.today().isoformat()}.db"
     if not gunluk.exists():
         yedekle(gunluk)
@@ -108,7 +114,6 @@ def hazirla():
 
 def dekont_alani_ekle():
     """İlk sürümün dosya tablosunda ödeme dekontu yoktu. Tablo, kayıtlar korunarak yenilenir."""
-    yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
     yeni = SEMA[SEMA.index("CREATE TABLE IF NOT EXISTS dosya"):].replace("IF NOT EXISTS dosya", "dosya_yeni").strip().rstrip(";")
     with closing(baglan()) as b, b:
         b.execute("BEGIN")
@@ -160,7 +165,7 @@ def sade(s):
     return " ".join(s.replace("İ", "i").replace("I", "ı").lower().split())
 
 
-def tarih_al(v, alan, etiket, zorunlu=True, gelecek_olmaz=False):
+def tarih_al(v, alan, etiket, zorunlu=True, gelecek_olmaz=False, ilk_yil=2000):
     s = metin(v, alan, etiket, zorunlu)
     if not s:
         return ""
@@ -168,7 +173,7 @@ def tarih_al(v, alan, etiket, zorunlu=True, gelecek_olmaz=False):
         t = datetime.strptime(s, "%Y-%m-%d").date()
     except ValueError:
         raise Hata(f"{etiket} geçerli bir tarih değil.")
-    if not 2000 <= t.year <= 2100:
+    if not ilk_yil <= t.year <= 2100:
         raise Hata(f"{etiket} geçerli bir tarih değil.")
     if gelecek_olmaz and t > date.today():
         raise Hata(f"{etiket} bugünden ileri bir tarih olamaz.")
@@ -239,6 +244,7 @@ def firma_kaydet(b, v):
     for alan, ad in (("vergi_dairesi", "Vergi dairesi"), ("telefon", "Telefon"), ("eposta", "E-posta"), ("yetkili_ad", "Görüşülecek kişi"),
                      ("yetkili_gorev", "Görevi"), ("yetkili_tel", "Görüşülecek kişinin telefonu")):
         a[alan] = metin(v, alan, ad)
+    a["dogum_tarihi"] = tarih_al(v, "dogum_tarihi", "Doğum tarihi", True, True, 1900) if tur == "TCKN" else ""
     a["adres"] = metin(v, "adres", "Adres", en_cok=1000)
     a["notlar"] = metin(v, "notlar", "Notlar", en_cok=4000)
     if not kid:
@@ -491,9 +497,9 @@ def excel(yil="", is_turu="", firma_id=""):
             gun(o["tarih"]), tl(o["tutar"]), o["aciklama"], ", ".join(evrak.get(("o", o["id"]), []))] for o in v["odeme"] if o["sozlesme_id"] in smap], (6,), True)
     suzgec = yil or is_turu or firma_id
     kullanilan = {s["firma_id"] for s in sozler}
-    sayfa("Firmalar", ["Firma No", "Firma", "Kimlik Türü", "Vergi No / TCKN", "Vergi Dairesi", "Telefon", "E-posta", "Adres", "Görüşülecek Kişi", "Görevi",
+    sayfa("Firmalar", ["Firma No", "Firma", "Kimlik Türü", "Vergi No / TCKN", "Doğum Tarihi", "Vergi Dairesi", "Telefon", "E-posta", "Adres", "Görüşülecek Kişi", "Görevi",
                        "Kişinin Telefonu", "Notlar"],
-          [[f["no"], f["ad"], "Vergi No" if f["kimlik_turu"] == "VKN" else "TCKN", f["kimlik_no"], f["vergi_dairesi"], f["telefon"], f["eposta"], f["adres"],
+          [[f["no"], f["ad"], "Vergi No" if f["kimlik_turu"] == "VKN" else "TCKN", f["kimlik_no"], gun(f["dogum_tarihi"] or None), f["vergi_dairesi"], f["telefon"], f["eposta"], f["adres"],
             f["yetkili_ad"], f["yetkili_gorev"], f["yetkili_tel"], f["notlar"]] for f in v["firma"] if not suzgec or f["id"] in kullanilan])
     c = io.BytesIO()
     kitap.save(c)

@@ -81,9 +81,22 @@ class Testler(unittest.TestCase):
             t("VKN", no, "tam 10 rakam")
         for no in ("1234567890", "123456789012"):
             t("TCKN", no, "tam 11 rakam")
-        f = self.firma(kimlik_turu="TCKN", kimlik_no="10000000146")
+        f = self.firma(kimlik_turu="TCKN", kimlik_no="10000000146", dogum_tarihi="1975-03-09")
         self.assertEqual(self.bul("firma", f)["kimlik_turu"], "TCKN")
         t("TCKN", "10000000146", "zaten kayıtlı")
+
+    def test_dogum_tarihi(self):
+        v = {"ad": "Şahıs", "kimlik_turu": "TCKN", "kimlik_no": "10000000078"}
+        self.red("/api/firma", v, "Doğum tarihi boş")
+        self.red("/api/firma", {**v, "dogum_tarihi": "1899-12-31"}, "geçerli bir tarih değil")
+        self.red("/api/firma", {**v, "dogum_tarihi": "2027-07-16"}, "bugünden ileri")
+        f = self.tamam("/api/firma", {**v, "dogum_tarihi": "1968-02-29"})["id"]
+        self.assertEqual(self.bul("firma", f)["dogum_tarihi"], "1968-02-29")
+        self.soz(f)
+        k = load_workbook(io.BytesIO(self.iste(f"/api/excel?firma={f}")[1]))["Firmalar"]
+        self.assertEqual((k["E1"].value, k["E2"].value.strftime("%Y-%m-%d")), ("Doğum Tarihi", "1968-02-29"))
+        self.tamam("/api/firma", {**v, "id": f, "kimlik_turu": "VKN", "kimlik_no": "9000000078", "dogum_tarihi": "1968-02-29"})
+        self.assertEqual(self.bul("firma", f)["dogum_tarihi"], "")
 
     def test_ay_durumlari_ve_odeme_toplami(self):
         s = self.soz(self.firma())
@@ -202,7 +215,7 @@ class Testler(unittest.TestCase):
 
     def test_eski_veritabani_guncellenir(self):
         import sqlite3
-        eski_sema = "\n".join(l for l in sunucu.SEMA.splitlines() if "EXISTS kalem" not in l).replace("  odeme_id INTEGER REFERENCES odeme(id) ON DELETE CASCADE,\n", "").replace(
+        eski_sema = "\n".join(l for l in sunucu.SEMA.splitlines() if "EXISTS kalem" not in l).replace("  odeme_id INTEGER REFERENCES odeme(id) ON DELETE CASCADE,\n", "").replace(", dogum_tarihi TEXT NOT NULL DEFAULT ''", "").replace(
             "(sozlesme_id IS NOT NULL) + (bakim_id IS NOT NULL) + (odeme_id IS NOT NULL) = 1", "(sozlesme_id IS NULL) <> (bakim_id IS NULL)")
         yer = Path(GECICI.name) / "Eski"
         (yer / "Yedekler").mkdir(parents=True)
@@ -218,6 +231,7 @@ class Testler(unittest.TestCase):
             sunucu.hazirla()
             v = sunucu.durum()
         self.assertEqual([(d["id"], d["sozlesme_id"], d["odeme_id"], d["ad"]) for d in v["dosya"]], [(7, 1, None, "a.pdf")])
+        self.assertEqual((v["firma"][0]["ad"], v["firma"][0]["dogum_tarihi"]), ("A", ""))
         self.assertEqual((len(v["kalem"]), v["sozlesme"][0]["no"]), (3, "JEN-2027-001"))
         self.assertEqual(len(list((yer / "Yedekler").glob("guncelleme-oncesi-*.db"))), 1)
 
