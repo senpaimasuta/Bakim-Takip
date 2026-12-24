@@ -19,11 +19,13 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.9"
-YENILIKLER = ["Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
+SURUM = "1.14"
+YENILIKLER = ["Program ekranı kaplayarak açılır, ana menünün altında ad yazar.",
+              "Excel'den Al düzeltildi: seçilen dosya artık kaybolmuyor.",
+              "Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir.",
+              "Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
               "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
-              "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.", "Her sayfada önceki sayfaya dönüş düğmesi var.",
-              "Excel'den Aktar: atölye, fiyat, maliyet, ihale ve telefon dosyalarını program kendisi okur."]
+              "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.", "Her sayfada önceki sayfaya dönüş düğmesi var."]
 KAYNAK = os.environ.get("BAKIM_GUNCELLEME") or "https://raw.githubusercontent.com/senpaimasuta/Bakim-Takip/main/"  # değişken yalnız testte
 EXE = "Bakim-Takip-Kurulum.exe"  # depodaki ad; eski sürümler de bunu arar, değiştirilmemeli
 GECICI = Path(tempfile.gettempdir()) / "bakim-takip-guncelleme"

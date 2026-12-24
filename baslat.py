@@ -17,7 +17,37 @@ import kurulum
 import sunucu
 
 KAPI = sunucu.VERI / "kapi.txt"  # açık programın bağlantı noktası
+PENCERE_ADI = "İşyurdu Satın Alma"  # web/index.html başlığı
 KAPANIS_PAYI = 75  # saniye; sayfa yenileme ve arka plandaki ikinci pencere için
+
+
+def pencereler():
+    """Açık program pencereleri. Aynı adlı klasör penceresi sayılmasın diye tarayıcı sınıfına da bakılır."""
+    u, bulunan = ctypes.windll.user32, set()
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def bak(p, _):
+        ad, sinif = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(60)
+        u.GetWindowTextW(ctypes.c_void_p(p), ad, 200)
+        u.GetClassNameW(ctypes.c_void_p(p), sinif, 60)
+        if ad.value == PENCERE_ADI and sinif.value.startswith("Chrome_WidgetWin") and u.IsWindowVisible(ctypes.c_void_p(p)):
+            bulunan.add(p)
+        return True
+    u.EnumWindows(bak, None)
+    return bulunan
+
+
+def ekrani_kapla(eski):
+    """Tarayıcı zaten açıksa --start-maximized'ı yok sayar, büyütülen pencereyi de ilk anda eski boyutuna döndürebilir.
+    Bu yüzden yeni pencere kısa süre izlenir."""
+    son, bulundu = time.time() + 10, False
+    while time.time() < son:
+        for p in pencereler() - eski:
+            if not bulundu:
+                bulundu, son = True, time.time() + 2
+            if not ctypes.windll.user32.IsZoomed(ctypes.c_void_p(p)):
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(p), 3)  # SW_MAXIMIZE
+        time.sleep(0.1)
 
 
 def pencere_ac(adres):
@@ -25,8 +55,9 @@ def pencere_ac(adres):
         for alt in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
             yol = Path(kok or "") / alt
             if kok and yol.exists():
-                subprocess.Popen([str(yol), f"--app={adres}", "--window-size=1360,860"], cwd=os.environ.get("SystemRoot"))  # tarayıcı program klasörünü kilitlemesin
-                return
+                eski = pencereler()
+                subprocess.Popen([str(yol), f"--app={adres}", "--start-maximized"], cwd=os.environ.get("SystemRoot"))  # tarayıcı program klasörünü kilitlemesin
+                return ekrani_kapla(eski)
     webbrowser.open(adres)
 
 

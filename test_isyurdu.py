@@ -104,6 +104,19 @@ class Isyurdu(unittest.TestCase):
         v = self.tamam("/api/aktar", dosya)  # ikinci aktarma hiçbir şeyi çoğaltmaz
         self.assertEqual((v["eklenen"], v["atlanan"]), ({}, {"rehber": 4, "atolye": 1, "urun": 3, "maliyet": 1, "ihale": 2}))
         self.assertGreaterEqual(len(list(sunucu.YEDEKLER.glob("aktarma-oncesi-*.db"))), 2)
+        turler = ("rehber", "atolye", "maliyet", "ihale")
+        self.tamam("/api/rehber", {"grup": "kurum", "ad": "Notlu", "kurum": "K", "notlar": "bir\niki"})
+        cikti = [self.iste("/api/liste?tur=" + x)[1] for x in turler]
+        sade = lambda d: {x: sorted((str({a: b for a, b in k.items() if a not in ("id", "atolye_id")}) for k in d[x])) for x in (*turler, "urun")}
+        once = self.tamam("/api/durum")
+        for x in turler:  # programın kendi çıktısı boş programa kayıpsız geri alınır
+            self.tamam("/api/sil", {"tur": x, "idler": [k["id"] for k in once[x]]})
+        for c in cikti:
+            v = self.tamam("/api/aktar", c)
+            self.assertEqual((v["atlanan"], v["uyarilar"], v["taninmayan"]), ({}, [], []))
+        self.assertEqual(sade(self.tamam("/api/durum")), sade(once))
+        for c in cikti:
+            self.assertEqual(self.tamam("/api/aktar", c)["eklenen"], {})
         self.red("/api/aktar", b"%PDF", "okunamadı")
         self.red("/api/aktar", b"PK\x03\x04bozuk", "okunamadı")
 

@@ -169,6 +169,7 @@ def excel(tur):
         s.sayfa_ekle(kitap, "Maliyetler", ["Yıl", "Ürün", "Toplam Maliyet (TL)", "Talep Edilen (TL)", "Önceki Yıl Fiyatı (TL)", "Aradaki Fark (TL)", "Notlar"],
                      [[m["yil"], m["ad"], tl(top(m)), tl(m["talep"]), tl(m["onceki"]), tl(m["talep"] - m["onceki"]), m["notlar"]] for m in v["maliyet"]], (3, 4, 5, 6))
         s.sayfa_ekle(kitap, "Gider Satırları", ["Yıl", "Ürün", "Gider", "Tutar (TL)", "Not"], [[m["yil"], m["ad"], k["ad"], tl(k["tutar"]), k["not"]] for m in v["maliyet"] for k in m["kalemler"]], (4,))
+        s.sayfa_ekle(kitap, "İmzalar", ["Yıl", "Ürün", "Ad Soyad", "Görevi"], [[m["yil"], m["ad"], k["ad"], k["gorev"]] for m in v["maliyet"] for k in m["imzalar"]])
     elif tur == "ihale":
         s.sayfa_ekle(kitap, "İhaleler", ["İhale", "Kayıt No", "Kısım", "İhale Tarihi", "Yaklaşık Maliyet (TL)", "Sözleşme Tutarı (TL)", "Firma", "Vergi No", "TCKN", "Telefon", "Sözleşme Tarihi",
                                          "Harç ve Karar Pulu", "Notlar"],
@@ -228,6 +229,11 @@ class Sayfa:
             h = int(h)
         return "" if h is None or isinstance(h, datetime) else " ".join(str(h).split())
 
+    def metin(self, r, c):
+        """Satır sonları korunan uzun metin"""
+        h = self.ham(r, c)
+        return h.strip() if isinstance(h, str) else self.yazi(r, c)
+
     def sayi(self, r, c):
         h = self.ham(r, c)
         return h if type(h) in (int, float) else None
@@ -264,6 +270,7 @@ def atolye_anahtari(ad):
 class Aktarma:
     def __init__(self, b):
         self.b, self.eklenen, self.atlanan, self.uyarilar, self.taninmayan = b, {}, {}, [], []
+        self.parca = {}  # programın kendi çıktısında birkaç sayfaya bölünmüş kayıtlar
 
     def ekle(self, tur, v, ayni=False, ad=""):
         """Kayıt formla aynı denetimden geçer; geçemeyen satır atlanır ve nedeni gösterilir."""
@@ -328,11 +335,14 @@ class Aktarma:
         return next((a for a in self.b.execute("SELECT * FROM atolye") if atolye_anahtari(a["ad"]) == atolye_anahtari(ad)), None)
 
     def atolye(self, sf):
+        bas = [s.sade(sf.yazi(0, c)) for c in range(12)]
+        sutun = lambda ad: bas.index(ad) if ad in bas else -1
+        sef, y1, y2, notlar = sutun("atölye şefi"), sutun("1. yedek görevli"), sutun("2. yedek görevli"), sutun("notlar")
         for r in range(1, len(sf)):
             ad = sf.yazi(r, 0)
             if not ad:
                 continue
-            v = {"ad": ad, "sef": sf.yazi(r, 2), "yedek1": sf.yazi(r, 3), "yedek2": sf.yazi(r, 4)}
+            v = {"ad": ad, "sef": sf.yazi(r, sef), "yedek1": sf.yazi(r, y1), "yedek2": sf.yazi(r, y2), "notlar": sf.metin(r, notlar)}
             var = self.atolye_bul(ad)
             if var and not (var["sef"] or var["yedek1"] or var["yedek2"]):  # önce fiyat listesi aktarılmış: görevliler tamamlanır
                 s.yaz(self.b, "atolye", var["id"], {k: v[k] for k in ("sef", "yedek1", "yedek2")})
@@ -431,12 +441,79 @@ class Aktarma:
                           for i in self.b.execute("SELECT * FROM ihale"))
                 self.ekle("ihale", v, var, etiket)
 
+    def kendi_ciktimiz(self, ad, sf):
+        """Programın "Excel'e Aktar" ile yazdığı sayfaları geri okur. Tanımazsa False."""
+        bas = [s.sade(sf.yazi(0, c)) for c in range(14)]
+        c = lambda a: bas.index(a) if a in bas else -1
+        y = lambda r, a: sf.yazi(r, c(a))
+        satir = range(1, len(sf))
+        if {"ad", "kurum", "telefon 2", "e-posta"} <= set(bas):
+            grup = {"firmalar": "firma", "personel": "personel", "kurumlar": "kurum"}.get(s.sade(ad))
+            if not grup:
+                return False
+            anahtar = lambda k: tuple(k[a] for a in ("grup", "kurum", "ad", "yetkili", "telefon", "eposta"))
+            kayitli = {anahtar(k) for k in self.b.execute("SELECT * FROM rehber")}
+            for r in satir:
+                if y(r, "ad"):
+                    v = {"grup": grup, "dogum_tarihi": sf.gun(r, c("doğum tarihi")), "notlar": sf.metin(r, c("notlar")), **{a: y(r, b) for a, b in (
+                        ("ad", "ad"), ("kurum", "kurum"), ("birim", "birim"), ("yetkili", "yetkili"), ("telefon", "telefon"), ("telefon2", "telefon 2"),
+                        ("dahili", "dahili"), ("eposta", "e-posta"), ("vkn", "vergi no"), ("tckn", "tckn"))}}
+                    self.ekle("rehber", v, anahtar(v) in kayitli)
+                    kayitli.add(anahtar(v))
+        elif {"atölye", "ürün / hizmet", "kdv (%)"} <= set(bas):
+            for r in satir:
+                if not y(r, "atölye") or not y(r, "ürün / hizmet"):
+                    continue
+                var = self.atolye_bul(y(r, "atölye"))
+                atolye = var["id"] if var else self.ekle("atolye", {"ad": y(r, "atölye")})
+                if atolye:
+                    kdv = sf.sayi(r, c("kdv (%)"))
+                    self.ekle("urun", {"atolye_id": atolye, "ad": y(r, "ürün / hizmet"), "kdv": None if kdv is None else round(kdv), "haric": sf.kurus(r, c("kdv hariç (tl)")), "dahil": sf.kurus(r, c("kdv dahil (tl)"))},
+                              any(s.sade(u["ad"]) == s.sade(y(r, "ürün / hizmet")) for u in self.b.execute("SELECT ad FROM urun WHERE atolye_id = ?", (atolye,))))
+        elif bas[:2] == ["yıl", "ürün"] and (tur := next((t for t, a in (("maliyet", "talep edilen (tl)"), ("gider", "gider"), ("imza", "görevi")) if a in bas), None)):
+            for r in satir:
+                yil = sf.sayi(r, 0)
+                if yil is None or not y(r, "ürün"):
+                    continue
+                k = {"maliyet": lambda: {"ad": y(r, "ürün"), "yil": int(yil), "talep": sf.kurus(r, c("talep edilen (tl)")) or 0, "onceki": sf.kurus(r, c("önceki yıl fiyatı (tl)")) or 0, "notlar": sf.metin(r, c("notlar"))},
+                     "gider": lambda: {"ad": y(r, "gider"), "tutar": sf.kurus(r, c("tutar (tl)")) or 0, "not": y(r, "not")},
+                     "imza": lambda: {"ad": y(r, "ad soyad"), "gorev": y(r, "görevi")}}[tur]()
+                self.parca.setdefault(tur, {}).setdefault((int(yil), s.sade(y(r, "ürün"))), []).append(k)
+        elif "kayıt no" in bas and (tur := next((t for t, a in (("ihale", "ihale tarihi"), ("kalem", "cinsi"), ("teslim", "teslim alındı")) if a in bas), None)):
+            for r in satir:
+                if not any(sf.yazi(r, x) for x in range(len(bas))):
+                    continue
+                k = {"ihale": lambda: {"ad": y(r, "ihale"), "ikn": y(r, "kayıt no"), "kisim": y(r, "kısım"), "tarih": sf.gun(r, c("ihale tarihi")), "yaklasik": sf.kurus(r, c("yaklaşık maliyet (tl)")) or 0, "firma": y(r, "firma"),
+                                       "vkn": y(r, "vergi no"), "tckn": y(r, "tckn"), "telefon": y(r, "telefon"), "sozlesme_tarihi": sf.gun(r, c("sözleşme tarihi")), "pul_harc": y(r, "harç ve karar pulu") == "Tahsil edildi", "notlar": sf.metin(r, c("notlar"))},
+                     "kalem": lambda: {"ad": y(r, "cinsi"), "miktar": sf.sayi(r, c("miktar")), "fiyat": sf.kurus(r, c("birim fiyat (tl)")) or 0},
+                     "teslim": lambda: {"ad": y(r, "teslim"), "tarih": sf.gun(r, c("son tarih")), "alindi": y(r, "teslim alındı") == "Evet"}}[tur]()
+                if tur == "ihale" and not k["tarih"]:  # en alttaki toplam satırı
+                    continue
+                self.parca.setdefault(tur, {}).setdefault((y(r, "kayıt no"), y(r, "kısım") or y(r, "ihale"), y(r, "firma")), []).append(k)
+        else:
+            return False
+        return True
+
+    def birlestir(self):
+        """Ayrı sayfalardan toplanan maliyet ve ihale parçalarını tek kayıt yapar."""
+        al = lambda tur, k: self.parca.get(tur, {}).get(k, [])
+        for k, l in self.parca.get("maliyet", {}).items():
+            var = any(s.sade(m["ad"]) == k[1] for m in self.b.execute("SELECT ad FROM maliyet WHERE yil = ?", (k[0],)))
+            self.ekle("maliyet", {**l[0], "kalemler": al("gider", k), "imzalar": al("imza", k)}, var, f"{k[0]} {l[0]['ad']}")
+        for k, l in self.parca.get("ihale", {}).items():
+            for v in l:
+                var = any((i["ikn"], s.sade(i["kisim"])) == (v["ikn"], s.sade(v["kisim"])) and (v["ikn"] or (i["ad"], i["tarih"], i["firma"]) == (v["ad"], v["tarih"], v["firma"]))
+                          for i in self.b.execute("SELECT * FROM ihale"))
+                self.ekle("ihale", {**v, "kalemler": al("kalem", k), "teslimler": al("teslim", k)}, var, " ".join(filter(None, [v["ikn"], v["kisim"] or v["ad"]])))
+
     def sayfa(self, ad, satirlar):
         """Sayfanın türünü adından değil içindeki başlıklardan tanır."""
         sf = Sayfa(satirlar)
         ust = [(r, c, sf.yazi(r, c)) for r in range(min(len(sf), 12)) for c in range(12) if sf.yazi(r, c)]
         if not ust:
             return
+        if self.kendi_ciktimiz(ad, sf):
+            return None
         ilk = [s.sade(sf.yazi(0, c)) for c in range(12)]
         if "atölye şefi" in ilk:
             return self.atolye(sf)
@@ -468,4 +545,5 @@ def aktar(icerik):
         a = Aktarma(b)
         for ad, satirlar in sayfalar:
             a.sayfa(ad, satirlar)
+        a.birlestir()
     return {"eklenen": a.eklenen, "atlanan": a.atlanan, "uyarilar": a.uyarilar, "taninmayan": a.taninmayan}
