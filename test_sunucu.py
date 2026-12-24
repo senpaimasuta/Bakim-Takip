@@ -1,8 +1,10 @@
+import hashlib
 import io
 import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -14,6 +16,7 @@ from urllib.parse import quote
 
 GECICI = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["BAKIM_VERI"] = str(Path(GECICI.name) / "Veri")
+import guncelle  # noqa: E402
 import sunucu  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 
@@ -234,6 +237,52 @@ class Testler(unittest.TestCase):
         self.assertEqual((v["firma"][0]["ad"], v["firma"][0]["dogum_tarihi"]), ("A", ""))
         self.assertEqual((len(v["kalem"]), v["sozlesme"][0]["no"]), (3, "JEN-2027-001"))
         self.assertEqual(len(list((yer / "Yedekler").glob("guncelleme-oncesi-*.db"))), 1)
+
+    def test_guncelleme(self):
+        yer, inen = Path(GECICI.name) / "Yayin", Path(GECICI.name) / "inen"
+        yer.mkdir()
+        ic = b"MZ yeni surum" * 1000
+        olay = []
+
+        def yaz(**k):
+            v = {"surum": "9.10", "boyut": len(ic), "sha256": hashlib.sha256(ic).hexdigest(), "yenilikler": ["<b>x</b>"], **k}
+            (yer / "surum.json").write_text(json.dumps(v))
+
+        def bekle(kosul):
+            son = time.time() + 10
+            while not kosul() and time.time() < son:
+                time.sleep(0.05)
+            self.assertTrue(kosul())
+
+        baslat = lambda: guncelle.baslat(lambda: olay.append("yedek"), lambda: olay.append("kapat"))
+        (yer / guncelle.EXE).write_bytes(ic)
+        yaz()
+        with mock.patch.multiple(guncelle, KAYNAK=yer.as_uri() + "/", GECICI=inen, SURUM="9.9", _son_denetim=time.time()), \
+                mock.patch.object(guncelle.subprocess, "Popen", lambda a, **k: olay.append(a)):
+            guncelle.denetle()
+            self.assertEqual(self.tamam("/api/surum")["yeni"], {"surum": "9.10", "yenilikler": ["<b>x</b>"]})
+            self.red("/api/guncelle", {}, "yalnız kurulu")
+            yaz(sha256="0" * 64)
+            self.assertTrue(baslat())
+            bekle(lambda: guncelle.DURUM["hata"])
+            self.assertIn("doğrulanamadı", guncelle.DURUM["hata"])
+            self.assertEqual((olay, list(inen.iterdir())), ([], []))
+            for bozuk in ({"surum": "x"}, {"boyut": -1}, {"sha256": "../"}):
+                yaz(**bozuk)
+                self.assertRaises(ValueError, guncelle.bilgi_al)
+            (yer / "surum.json").unlink()
+            guncelle.denetle()  # internet yok: hata çıkmaz
+            yaz(surum="9.9")
+            guncelle.denetle()
+            self.assertIsNone(guncelle.DURUM["yeni"])
+            self.assertFalse(baslat())
+            yaz()
+            guncelle.denetle()
+            self.assertTrue(baslat())
+            bekle(lambda: "kapat" in olay)
+            self.assertEqual((olay[0], olay[1][1], olay[2]), ("yedek", "--guncelle", "kapat"))
+            self.assertEqual(Path(olay[1][0]).read_bytes(), ic)
+        guncelle.DURUM.update(asama="", yeni=None, hata="")
 
     def test_excel(self):
         f = self.firma(ad="=1+1 Firma", kimlik_no="0123456789")

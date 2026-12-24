@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+import guncelle
+
 UYGULAMA = "bakim-onarim-takip"
 KAYNAK = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web"
 KOK = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
@@ -531,6 +533,12 @@ class Istek(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     son_ses = time.time()
     kapanis = None
+    cik = False  # güncelleme için program hemen kapansın
+
+    @classmethod
+    def kapat(cls):
+        with KILIT:  # yarım kalan kayıt olmasın
+            cls.cik = True
 
     def log_message(self, *a):
         pass
@@ -593,6 +601,8 @@ class Istek(BaseHTTPRequestHandler):
             return self.yanit((KAYNAK / ad).read_bytes(), tur if tur == "image/png" else tur + "; charset=utf-8")
         if u.path == "/api/kimlik":
             return self.yanit({"uygulama": UYGULAMA, "konum": str(VERI)})
+        if u.path == "/api/surum":
+            return self.yanit(guncelle.durum())
         if u.path == "/api/durum":
             return self.yanit(durum())
         if u.path == "/api/excel":
@@ -619,6 +629,12 @@ class Istek(BaseHTTPRequestHandler):
             return self.yanit({})
         if u.path == "/api/kapandi":
             Istek.kapanis = time.time()
+            return self.yanit({})
+        if u.path == "/api/guncelle":
+            if not getattr(sys, "frozen", False):
+                raise Hata("Güncelleme yalnız kurulu programda çalışır.")
+            if not guncelle.baslat(lambda: yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db"), Istek.kapat):
+                raise Hata("Yeni sürüm bulunamadı.")
             return self.yanit({})
         if u.path == "/api/dosya":
             s = {k: d[0] for k, d in parse_qs(u.query).items()}

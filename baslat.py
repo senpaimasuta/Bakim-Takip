@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -11,6 +12,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+import guncelle
 import kurulum
 import sunucu
 
@@ -44,10 +46,13 @@ def main():
     kaldirma = "--kaldir" in sys.argv
     if getattr(sys, "frozen", False) and (kaldirma or "kurulum" in Path(sys.executable).stem.lower()):
         return kurulum.calistir(kaldirma, acik_kopya)
+    if getattr(sys, "frozen", False) and "--guncelle" in sys.argv[1:-1]:
+        return guncelle.yerine_koy(sys.argv[sys.argv.index("--guncelle") + 1])
     adres = acik_kopya()
     if adres:
         return pencere_ac(adres)
     sunucu.hazirla()
+    acilis = time.time()
     s = sunucu.sunucu_ac()
     KAPI.write_text(str(s.server_port))
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -55,9 +60,14 @@ def main():
     if "--penceresiz" in sys.argv:
         print(adres, flush=True)
         threading.Event().wait()
-    pencere_ac(adres)
-    while True:
-        time.sleep(3)
+    if "--guncellendi" in sys.argv:  # eski pencere kendini yeniler; kapatıldıysa yenisi açılır
+        while sunucu.Istek.son_ses < acilis and time.time() - acilis < 12:
+            time.sleep(0.5)
+        shutil.rmtree(guncelle.GECICI, ignore_errors=True)
+    if "--guncellendi" not in sys.argv or sunucu.Istek.son_ses < acilis:
+        pencere_ac(adres)
+    while not sunucu.Istek.cik:
+        time.sleep(1)
         k = sunucu.Istek.kapanis
         if (k and time.time() - k > KAPANIS_PAYI) or time.time() - sunucu.Istek.son_ses > 12 * 3600:
             break

@@ -8,6 +8,7 @@ if ($LASTEXITCODE) { throw 'Derleme başarısız.' }
 $kurulum = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Bakim-Takip-Kurulum.exe'
 Copy-Item "$gecici\Bakim-Takip.exe" $kurulum -Force
 Get-Item $kurulum | Select-Object FullName, Length
+& .\.venv\Scripts\python.exe -B guncelle.py $kurulum "$PSScriptRoot\surum.json"  # exe ile birlikte GitHub'a yüklenir
 if (Get-Process Bakim-Takip -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$hedef\*" }) { throw 'Masaüstündeki program açık. Kapatıp tekrar deneyin.' }
 Copy-Item "$gecici\Bakim-Takip.exe" $hedef -Force
 Get-Item "$hedef\Bakim-Takip.exe" | Select-Object FullName, Length
