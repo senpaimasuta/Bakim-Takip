@@ -128,6 +128,14 @@ class Testler(unittest.TestCase):
         self.tamam("/api/gider", {"id": s, "pul_yatti": True, "pul_tutar": 28450, "pul_tarih": "2027-01-04", "harc_yatti": False, "harc_tutar": 99})
         k = self.bul("sozlesme", s)
         self.assertEqual((k["pul_yatti"], k["pul_tutar"], k["harc_yatti"], k["harc_tutar"]), (1, 28450, 0, 0))
+        v = {a: k[a] for a in ("id", "no", "firma_id", "tarih", "baslangic", "bitis", "bedel")}
+        al = lambda: [self.bul("sozlesme", s)[a] for a in ("notlar", "pul_yatti", "pul_tutar", "pul_tarih", "harc_yatti", "harc_tutar")]
+        self.tamam("/api/sozlesme", {**v, "notlar": "a"})  # pul ve harç gönderilmezse kayıtlı olan silinmez
+        self.assertEqual(al(), ["a", 1, 28450, "2027-01-04", 0, 0])
+        self.red("/api/sozlesme", {**v, "notlar": "b", "pul_yatti": False, "harc_yatti": True, "harc_tutar": 0}, "girilmelidir")
+        self.assertEqual(al()[:3], ["a", 1, 28450])
+        self.tamam("/api/sozlesme", {**v, "notlar": "b", "pul_yatti": False, "harc_yatti": True, "harc_tutar": 5000})
+        self.assertEqual(al(), ["b", 0, 0, "", 1, 5000])
 
     def test_numara_silinince_tekrar_kullanilmaz(self):
         s = self.soz(self.firma(), baslangic="2027-01")

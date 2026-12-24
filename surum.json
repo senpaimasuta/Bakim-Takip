@@ -1,8 +1,8 @@
 {
- "surum": "1.2",
- "boyut": 9985369,
- "sha256": "da120ec95d32a76e0b301ae35229fb4f45e1f0740ae067fad895ebc918346fe4",
+ "surum": "1.3",
+ "boyut": 9984471,
+ "sha256": "9a59fcbede34d3a1fe5079eabf6667fd2a7822363c376f773437f6f75c71324d",
  "yenilikler": [
-  "Yeni sürüm çıkınca program içinden güncellenir."
+  "Karar pulu ve sözleşme harcı Firmalar'dan Sözleşmeler'e taşındı; sözleşme eklerken girilir."
  ]
 }

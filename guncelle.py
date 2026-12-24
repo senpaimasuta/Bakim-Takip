@@ -17,8 +17,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-SURUM = "1.2"
-YENILIKLER = ["Yeni sürüm çıkınca program içinden güncellenir."]
+SURUM = "1.3"
+YENILIKLER = ["Karar pulu ve sözleşme harcı Firmalar'dan Sözleşmeler'e taşındı; sözleşme eklerken girilir."]
 KAYNAK = os.environ.get("BAKIM_GUNCELLEME") or "https://raw.githubusercontent.com/senpaimasuta/Bakim-Takip/main/"  # değişken yalnız testte
 EXE = "Bakim-Takip-Kurulum.exe"
 GECICI = Path(tempfile.gettempdir()) / "bakim-takip-guncelleme"

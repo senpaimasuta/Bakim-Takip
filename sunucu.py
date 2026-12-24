@@ -279,6 +279,8 @@ def sozlesme_kaydet(b, v):
     a = {"no": no, "firma_id": firma, "tarih": tarih_al(v, "tarih", "Sözleşme tarihi"), "baslangic": bas, "bitis": bit,
          "bedel": kurus(v, "bedel", "Sözleşme bedeli"),
          "notlar": metin(v, "notlar", "Notlar", en_cok=4000)}
+    if "pul_yatti" in v:  # gönderilmezse kayıtlı pul ve harç olduğu gibi kalır
+        a.update(gider_alanlari(v))
     if kid:
         disi = b.execute("SELECT ay FROM bakim WHERE sozlesme_id = ? AND (ay < ? OR ay > ?)", (kid, bas, bit)).fetchone()
         if disi:
@@ -290,14 +292,18 @@ def sozlesme_kaydet(b, v):
     return yaz(b, "sozlesme", kid, a)
 
 
-def gider_kaydet(b, v):
+def gider_alanlari(v):
     a = {}
     for k, ad in (("pul", "Karar pulu"), ("harc", "Sözleşme harcı")):
         yatti = 1 if v.get(k + "_yatti") else 0
         a[k + "_yatti"] = yatti
         a[k + "_tutar"] = kurus(v, k + "_tutar", ad + " tutarı", False) if yatti else 0
         a[k + "_tarih"] = tarih_al(v, k + "_tarih", ad + " tarihi", False, True) if yatti else ""
-    return yaz(b, "sozlesme", tam(v, "id"), a)
+    return a
+
+
+def gider_kaydet(b, v):
+    return yaz(b, "sozlesme", tam(v, "id"), gider_alanlari(v))
 
 
 def donem_kontrol(b, v, kid):
