@@ -100,8 +100,8 @@ def hazirla():
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
-        dekont_yok, dogum_yok, tamam_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi")
-    if dekont_yok or dogum_yok or tamam_yok:
+        dekont_yok, dogum_yok, tamam_yok, satinalma_yok, tarih_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi"), yok("gorevli", "satinalma"), yok("temin", "ty")
+    if dekont_yok or dogum_yok or tamam_yok or satinalma_yok or tarih_yok:
         yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
     if dekont_yok:
         dekont_alani_ekle()
@@ -112,6 +112,13 @@ def hazirla():
         with closing(baglan()) as b, b:
             b.execute("BEGIN")
             isyurdu.tamamlandi_alani_ekle(b)
+    if satinalma_yok:
+        with closing(baglan()) as b, b:
+            b.execute("ALTER TABLE gorevli ADD COLUMN satinalma INTEGER NOT NULL DEFAULT 0")
+    if tarih_yok:
+        with closing(baglan()) as b, b:
+            b.execute("BEGIN")
+            isyurdu.temin_tarihleri_ekle(b)
     gunluk = YEDEKLER / f"gunluk-{date.today().isoformat()}.db"
     if not gunluk.exists():
         yedekle(gunluk)

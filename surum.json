@@ -1,17 +1,17 @@
 {
- "surum": "1.17",
- "boyut": 10192558,
- "sha256": "666d2655f9c94e35c88f969944f96be8c8f693df382adb30c4d41b04d1da03b5",
+ "surum": "1.21",
+ "boyut": 10198390,
+ "sha256": "b2e569ab7d624853c9126636c0b05ada9f88ab887c34f72dd68f1d5d81b41cd4",
  "yenilikler": [
-  "Doğrudan Temin bölümü eklendi: malzeme, görevli ve fiyatlar bir kez girilir, yedi evrak hazır çıkar.",
-  "Daha önce kullanılan doğrudan temin sayfasının yedek dosyası bu bölüme alınabilir.",
-  "Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",
-  "Ajandadaki bir kayıt, satırındaki düğmeyle Notlar'a taşınabilir.",
-  "Notlar ve Ajanda bölümü eklendi: tarih verilen işler ajandada ve takvimde, tarihsiz olanlar notlarda durur.",
-  "İhaleler ikiye ayrıldı: Aktif İhaleler ve Alımı Tamamlananlar. Bütün teslimler alınınca ihale kendiliğinden taşınır.",
-  "Güncelleme Notları sayfası eklendi.",
-  "Başka sekmeye geçince arama kutusu temizlenir.",
-  "Formlarda dolu bir satır silinirken de onay sorulur.",
-  "Program ekranı kaplayarak açılır, ana menünün altında ad yazar."
+  "Ana menünün altındaki ad yazısı kaldırıldı.",
+  "Doğrudan teminde yaklaşık maliyet, piyasa tutanağı, onay belgesi ve muayene kabulün tarihi kendi ekranından girilir; dosya açılırken sorulmaz.",
+  "Doğrudan teminde ihale yetkilisi, unvanı Kurum Müdürü olan personel olarak kendiliğinden gelir, değiştirilebilir.",
+  "Personel sekmesine Satın Alma Personeli eklendi: başkan ve üyeler, alım yapacak görevliler olarak sırayla gelir.",
+  "Aynı kişi farklı bir unvanla personele ikinci kez eklenebilir.",
+  "Doğrudan teminde atölye listeden seçilir; talep eden atölye şefi, muayene üyeleri şef ve 1. yedek olarak kendiliğinden gelir, değiştirilebilir.",
+  "Doğrudan temin numarasına yalnız sıra yazılır, evraklarda tarih / yıl-sıra olarak çıkar (2026-1).",
+  "Lüzum müzekkeresinde atölye bütün malzemelerin karşısına yazılır; personel alfabetik sıralanır.",
+  "Birim fiyat araştırmasındaki kurum başlığı ortalandı ve büyütüldü.",
+  "Doğrudan Temin bölümü eklendi: malzeme, görevli ve fiyatlar bir kez girilir, yedi evrak hazır çıkar."
  ]
 }

@@ -19,9 +19,18 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.17"
+SURUM = "1.21"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.21", "2026-12-25", ["Ana menünün altındaki ad yazısı kaldırıldı."]),
+    ("1.20", "2026-12-25", ["Doğrudan teminde yaklaşık maliyet, piyasa tutanağı, onay belgesi ve muayene kabulün tarihi kendi ekranından girilir; dosya açılırken sorulmaz."]),
+    ("1.19", "2026-12-25", ["Doğrudan teminde ihale yetkilisi, unvanı Kurum Müdürü olan personel olarak kendiliğinden gelir, değiştirilebilir.",
+                            "Personel sekmesine Satın Alma Personeli eklendi: başkan ve üyeler, alım yapacak görevliler olarak sırayla gelir.",
+                            "Aynı kişi farklı bir unvanla personele ikinci kez eklenebilir."]),
+    ("1.18", "2026-12-25", ["Doğrudan teminde atölye listeden seçilir; talep eden atölye şefi, muayene üyeleri şef ve 1. yedek olarak kendiliğinden gelir, değiştirilebilir.",
+                            "Doğrudan temin numarasına yalnız sıra yazılır, evraklarda tarih / yıl-sıra olarak çıkar (2026-1).",
+                            "Lüzum müzekkeresinde atölye bütün malzemelerin karşısına yazılır; personel alfabetik sıralanır.",
+                            "Birim fiyat araştırmasındaki kurum başlığı ortalandı ve büyütüldü."]),
     ("1.17", "2026-12-25", ["Doğrudan Temin bölümü eklendi: malzeme, görevli ve fiyatlar bir kez girilir, yedi evrak hazır çıkar.",
                             "Daha önce kullanılan doğrudan temin sayfasının yedek dosyası bu bölüme alınabilir."]),
     ("1.16", "2026-12-25", ["Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",

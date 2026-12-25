@@ -66,16 +66,44 @@ class Isyurdu(unittest.TestCase):
     def test_dogrudan_temin(self):
         p = [self.tamam("/api/gorevli", {"ad": f"Deneme Kişi {n}", "unvan": "Memur"})["id"] for n in "AB"]
         self.red("/api/gorevli", {"ad": "deneme kişi a"}, "zaten kayıtlı")
+        self.red("/api/gorevli", {"ad": "DENEME KİŞİ A", "unvan": "memur."}, "bu unvanla zaten kayıtlı")
+        iki = self.tamam("/api/gorevli", {"ad": "Deneme Kişi A", "unvan": "Kurum Müdürü"})["id"]
+        self.red("/api/gorevli", {"id": iki, "ad": "Deneme Kişi A", "unvan": "Memur"}, "zaten kayıtlı")
+        sira = lambda: {k["satinalma"]: k["id"] for k in self.liste("gorevli") if k["satinalma"]}
+        self.tamam("/api/satinalma", {"uyeler": [p[1], p[0], 0]})
+        self.assertEqual(sira(), {1: p[1], 2: p[0]})
+        self.red("/api/satinalma", {"uyeler": [p[0], iki, 0]}, "iki yere")
+        self.red("/api/satinalma", {"uyeler": [99999]}, "personel bulunamadı")
+        self.tamam("/api/gorevli", {"id": p[1], "ad": "Deneme Kişi B", "unvan": "Memur"})
+        self.assertEqual(sira(), {1: p[1], 2: p[0]})  # reddedilen kayıt ve düzenleme seçimi bozmaz
+        self.tamam("/api/satinalma", {"uyeler": [0, 0, p[0]]})
+        self.assertEqual(sira(), {3: p[0]})
+        self.tamam("/api/sil", {"tur": "gorevli", "idler": [iki]})
         t = {"no": "T-1", "yer": "Deneme Atölyesi", "t1": "2030-01-05", "firmalar": ["X", "Y", "Z"], "gorevliler": {"talep": p[0]},
              "kalemler": [{"ad": "Kömür", "miktar": 2.5, "birim": "KG", "fiyat": [100, 200, 300], "piyasa": [None, 150, None]}]}
         i = self.tamam("/api/temin", t)["id"]
         k = self.bul("temin", i)
         self.assertEqual((k["kalemler"], k["firmalar"], k["gorevliler"]["talep"], k["gorevliler"]["mudur"], k["son"]), (t["kalemler"], t["firmalar"], p[0], 0, ""))
+        self.assertEqual([k[a] for a in ("ty", "tp", "t2", "t3")], [""] * 4)
+        gunler = {"ty": "2030-01-06", "tp": "2030-01-07", "t2": "2030-01-08", "t3": "2030-01-09"}
+        self.tamam("/api/temin", {**t, "id": i, **gunler})
+        self.assertEqual({a: self.bul("temin", i)[a] for a in gunler}, gunler)
+        self.red("/api/temin", {**t, "tp": "2030-13-01"}, "Tutanak tarihi")
         self.red("/api/temin", {**t, "kalemler": []}, "En az bir malzeme")
         self.red("/api/temin", {**t, "yer": ""}, "Ne için")
         self.red("/api/temin", {**t, "t1": ""}, "Lüzum tarihi")
         self.red("/api/temin", {**t, "gorevliler": {"talep": 99999}}, "personel bulunamadı")
         self.red("/api/temin", {**t, "kalemler": [{"ad": "K", "miktar": 1, "fiyat": [1.5]}]}, "geçerli bir tutar değil")
+        for yazilan, saklanan in (("007", "7"), ("2030-8", "8"), ("2029-8", "2029-8"), ("T-1", "T-1"), ("", "")):
+            self.tamam("/api/temin", {**t, "id": i, "no": yazilan})
+            self.assertEqual(self.bul("temin", i)["no"], saklanan)
+        yeni = {"ad": "Yeni Şef", "unvan": "İ.K.M."}
+        once = len(self.liste("gorevli"))
+        self.red("/api/temin", {**t, "gorevliler": {"talep": yeni, "mudur": 99999}}, "personel bulunamadı")
+        self.assertEqual(len(self.liste("gorevli")), once)
+        self.tamam("/api/temin", {**t, "id": i, "gorevliler": {"talep": yeni, "asil1": {**yeni, "ad": "YENİ ŞEF"}, "mudur": p[0]}})
+        g = self.bul("temin", i)["gorevliler"]
+        self.assertEqual((g["talep"], len(self.liste("gorevli")), self.bul("gorevli", g["talep"])["unvan"]), (g["asil1"], once + 1, "İ.K.M."))
         self.red("/api/sil", {"tur": "gorevli", "idler": [p[0]]}, "silinemez")
         self.tamam("/api/sil", {"tur": "gorevli", "idler": [p[1]]})
         self.tamam("/api/sil", {"tur": "temin", "idler": [i]})
@@ -91,10 +119,18 @@ class Isyurdu(unittest.TestCase):
         k = next(x for x in self.liste("temin") if x["yer"] == "TABLDOT")
         self.assertEqual((k["kalemler"][0]["fiyat"], k["kalemler"][0]["piyasa"]), ([5625, 5750, 5700], [None, 5510, None]))
         self.assertEqual(self.bul("gorevli", k["gorevliler"]["mudur"])["ad"], "Eski Müdür")
+        self.assertEqual((k["ty"], k["tp"]), (k["t1"], k["t2"]))
         s = gonder(yedek)
         self.assertEqual((s["temin"], s["gorevli"], s["atlanan"]), (0, 0, 1))
         self.red("/api/teminaktar", {"x": 1}, "tanınmadı")
         self.red("/api/teminaktar", [1], "tanınmadı")
+
+    def test_temin_tarihleri_ekle(self):
+        b = sqlite3.connect(":memory:")
+        b.execute("CREATE TABLE temin (id INTEGER, t1 TEXT, t2 TEXT)")
+        b.execute("INSERT INTO temin VALUES (1, '2030-01-05', '2030-01-08')")
+        isyurdu.temin_tarihleri_ekle(b)
+        self.assertEqual(b.execute("SELECT ty, tp FROM temin").fetchone(), ("2030-01-05", "2030-01-08"))
 
     def test_notlar(self):
         self.red("/api/notlar", {"baslik": " "}, "Not boş")
