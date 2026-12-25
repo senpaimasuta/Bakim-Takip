@@ -335,3 +335,32 @@ main:has(> .ana-ad) { flex: 1; align-content: stretch; grid-template-rows: auto 
 .ana-ad { display: grid; place-items: center; margin: 0; text-align: center; user-select: none; }
 .ana-ad span { font: 400 clamp(40px, min(8vw, 15vh), 150px)/1.2 "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .16em; margin-right: -.16em; background: linear-gradient(180deg, var(--baslik) 15%, var(--mavi) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @media print { .ana-ad { display: none; } }
+.not-kartlar { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.not-kartlar .kart { display: flex; flex-direction: column; gap: 10px; }
+.not-kartlar .ust, .ajanda li { flex-wrap: nowrap; align-items: start; }
+.not-kartlar .ust { margin: 0; }
+.not-kartlar h2 { font-size: 15px; overflow-wrap: anywhere; }
+.not-kartlar .ust > span, .ajanda li > span { flex: none; }
+.not-kartlar small { margin-top: auto; }
+.ajanda { list-style: none; margin: 0 0 14px; padding: 0; }
+.ajanda li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--cizgi); }
+.ajanda li:last-child { border: 0; }
+.ajanda li > input { margin-top: 3px; flex: none; }
+.ajanda li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ajanda small { display: block; font-size: 12px; color: var(--soluk); }
+.ajanda p { margin-top: 4px; font-size: 13px; color: var(--ikincil); }
+.ajanda .bitti b, .takvim .bitti { text-decoration: line-through; opacity: .65; }
+.kart > h3 { font-size: 13px; margin: 0; }
+.takvim { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.takvim > b { font-size: 11px; font-weight: 600; text-align: center; color: var(--soluk); padding-bottom: 4px; }
+.takvim > div { min-height: 78px; border: 1px solid var(--cizgi); border-radius: 10px; padding: 3px; display: flex; flex-direction: column; gap: 2px; }
+.takvim > .bugun { border-color: var(--mavi); background: var(--mavi-z); }
+.takvim button { border: 0; border-radius: 6px; display: block; line-height: 1.5; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.takvim .gun { flex: 1 0 22px; display: flex; align-items: flex-start; padding: 2px 6px; font-size: 12px; background: none; }
+.takvim .gun:hover { background: var(--ust-zemin); }
+.takvim .is { flex: none; padding: 2px 6px; font-size: 11px; background: var(--mavi-z); color: var(--mavi); }
+.takvim .is.gec { background: var(--kirmizi-z); color: var(--kirmizi); }
+.takvim .is.bitti { background: var(--yesil-z); color: var(--yesil); }
+.takvim small { font-size: 10px; color: var(--soluk); padding-left: 6px; }
+.yenilikler { margin: 0; padding-left: 18px; }
+.yenilikler li + li { margin-top: 6px; }

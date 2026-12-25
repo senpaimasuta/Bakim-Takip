@@ -4,7 +4,7 @@ const $$ = (s, k = document) => [...k.querySelectorAll(s)];
 let ISLER = {};                     // bakım kalemleri: anahtar -> ad (kullanıcı ekler, ekrana e() ile yazılır)
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const DURUM = { yapildi: "Yapıldı", gecikti: "Gecikti", bu_ay: "Bu ay bekliyor", gelecek: "Bekliyor" };
-const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme", rehber: "rehber kaydı", atolye: "atölye", urun: "ürün", maliyet: "maliyet", ihale: "ihale" };
+const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme", rehber: "rehber kaydı", atolye: "atölye", urun: "ürün", maliyet: "maliyet", ihale: "ihale", notlar: "not" };
 
 let V = null;                       // sunucudaki bütün kayıtlar
 let secim = { tur: "", idler: new Set() };
@@ -41,6 +41,9 @@ const SIMGE = {
   yazici: "<path d='M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2'/><path d='M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6'/><rect x='6' y='14' width='12' height='8' rx='1'/>",
   yenile: "<path d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/><path d='M21 3v5h-5'/><path d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/><path d='M8 16H3v5'/>",
   gunes: "<circle cx='12' cy='12' r='4'/><path d='M12 2v2'/><path d='M12 20v2'/><path d='m4.93 4.93 1.41 1.41'/><path d='m17.66 17.66 1.41 1.41'/><path d='M2 12h2'/><path d='M20 12h2'/><path d='m6.34 17.66-1.41 1.41'/><path d='m19.07 4.93-1.41 1.41'/>",
+  not: "<path d='M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z'/><path d='M15 3v4a2 2 0 0 0 2 2h4'/>",
+  tamam: "<circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/>",
+  bilgi: "<circle cx='12' cy='12' r='10'/><path d='M12 16v-4'/><path d='M12 8h.01'/>",
   ay: "<path d='M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401'/>",
 };
 
@@ -260,7 +263,7 @@ function firmaSayfasi(id) {
 }
 
 // ---------- arşiv ----------
-let ara = { metin: "", is: "" };
+let ara = { metin: "", is: "" }, aramaYeri = location.hash;   // aramanın yapıldığı sayfa; başka sayfaya geçince arama temizlenir
 /** Büyük/küçük harf ve Türkçe karakter farkını yok sayar: "SINOP" = "sinop", "agustos" = "ağustos" */
 const sade = s => String(s ?? "").toLocaleLowerCase("tr").replace(/[ışğüöçâîû]/g, c => ({ ı: "i", ş: "s", ğ: "g", ü: "u", ö: "o", ç: "c", â: "a", î: "i", û: "u" })[c]);
 function aramaMetni(s) {
@@ -335,7 +338,7 @@ let menuAcik = {};                  // elle açılıp kapatılan menü başlıkl
 function ciz() {
   const odak = document.activeElement?.closest("#sayfa") && document.activeElement.id, imlec = odak === "ara" ? $("#ara").selectionStart : null;
   const [, sayfa = "", a] = location.hash.split("/"), gecikme = uyarilar().filter(x => x.sira === 0), acik = sayfa === "sozlesme" ? sozlesme(+a) : null;
-  const bag = (h, simge, ad, aktif, n = 0, renk = "") => `<a href="#/${h}" ${aktif ? 'aria-current="page"' : ""}>${ik(simge, renk)}${ad}${n ? `<span class="sayi" title="Geciken bakım">${n}</span>` : ""}</a>`, grup = ad => `<p class="grup">${ad}</p>`;
+  const bag = (h, simge, ad, aktif, n = 0, renk = "", ipucu = "Geciken bakım") => `<a href="#/${h}" ${aktif ? 'aria-current="page"' : ""}>${ik(simge, renk)}${ad}${n ? `<span class="sayi" title="${ipucu}">${n}</span>` : ""}</a>`, grup = ad => `<p class="grup">${ad}</p>`;
   // Bakım & onarımın bütün sayfaları "Sözleşmeler"in altındadır; o bölümdeyken açılır
   // Eklenen her sözleşme (dönemi bitene kadar) Sözleşmeler & Evraklar'ın altında, yalnız o sayfadayken açılır
   const sozlesmeMenu = V.sozlesme.filter(s => !arsivde(s)).sort((x, y) => ISLER[x.is_turu].localeCompare(ISLER[y.is_turu], "tr") || x.baslangic.localeCompare(y.baslangic)).map(s =>
@@ -352,7 +355,7 @@ function ciz() {
     + `<button type="button" class="menu-ekle" data-kalem="0">${ik("arti")}Yeni Bakım Kalemi</button>`;
   $("#menu").innerHTML = bag("", "ev", "Ana Menü", !sayfa) + BOLUM.map(m => {
     const icinde = sayfa === m.h || m.alt.includes(sayfa), acikMi = menuAcik.genel ?? icinde;
-    return m.h !== "genel" ? bag(m.h, m.simge, m.ad, icinde) : `<div class="${acikMi ? "acik" : ""}">${acilir(bag(m.h, m.simge, m.ad, icinde && !acikMi, acikMi ? 0 : gecikme.length), "genel", acikMi, icinde)}${acikMi ? `<div class="alt-menu">${altMenu()}</div>` : ""}</div>`;
+    return m.h !== "genel" ? bag(m.h, m.simge, m.ad, icinde, m.rozet?.(), "", m.rozetAdi) : `<div class="${acikMi ? "acik" : ""}">${acilir(bag(m.h, m.simge, m.ad, icinde && !acikMi, acikMi ? 0 : gecikme.length), "genel", acikMi, icinde)}${acikMi ? `<div class="alt-menu">${altMenu()}</div>` : ""}</div>`;
   }).join("");
   $("#menu [aria-current]")?.scrollIntoView({ block: "nearest" });
   const yillar = tumYillar();
@@ -598,7 +601,7 @@ document.addEventListener("click", async ev => {
     else if (d.odeme) odemeFormu(0, +d.odeme);
     else if (d.sil) { const [t, i] = d.sil.split("|"); if (await kayitSil(t, [+i])) h.closest("dialog li")?.remove(); }
     else if ("topluSil" in d) await kayitSil(secim.tur, [...secim.idler]);
-    else if ("arsivIs" in d) ara = { metin: "", is: d.arsivIs };
+    else if ("arsivIs" in d) { ara = { metin: "", is: d.arsivIs }; aramaYeri = "#/arsiv"; }
     else if (d.dosyaSil) {
       const x = V.dosya.find(y => y.id === +d.dosyaSil);
       if (await onayla("Dosya silinsin mi?", `<p>${e(x.ad)}</p>`, "Dosyayı sil")) { await istek("/api/sil", { tur: "dosya", idler: [x.id] }); h.closest("li").remove(); await yenile(); }
@@ -630,7 +633,7 @@ $("#tema").onclick = () => {
   temaYaz();
 };
 temaYaz();
-$("#yedek-indir").insertAdjacentHTML("afterbegin", ik("indir")); $("#yedek-don").insertAdjacentHTML("afterbegin", ik("geri")); $("#uyari-hap").insertAdjacentHTML("afterbegin", ik("zil"));
+$("#yedek-indir").insertAdjacentHTML("afterbegin", ik("indir")); $("#yedek-don").insertAdjacentHTML("afterbegin", ik("geri")); $("#uyari-hap").insertAdjacentHTML("afterbegin", ik("zil")); $("#yenilikler").insertAdjacentHTML("afterbegin", ik("bilgi"));
 $("#yil").onchange = ev => { yil = ev.target.value; ciz(); };
 // Geri düğmesi: programda gezilen sayfa sayısı tutulur; önceki sayfa yoksa ana menüye döner
 let derinlik = history.state?.d ?? 0;
@@ -644,7 +647,10 @@ $("#menu").addEventListener("click", ev => {
   const ad = h.dataset.acilir;
   menuAcik[ad] = h.getAttribute("aria-expanded") !== "true"; ciz(); $(`[data-acilir="${ad}"]`)?.focus();
 });
-addEventListener("hashchange", () => { menuAcik = {}; derinlik = history.state?.d ?? derinlik + 1; history.replaceState({ d: derinlik }, ""); secim.idler.clear(); ciz(); scrollTo(0, 0); });
+addEventListener("hashchange", () => {
+  // Listeden bir kaydı açıp Geri ile dönünce arama durur, başka sekmeye geçince silinir
+  if (location.hash !== aramaYeri && !["ihale", "sozlesme"].includes(location.hash.split("/")[1])) { ara = { metin: "", is: "" }; aramaTemizle(); aramaYeri = location.hash; }
+  menuAcik = {}; derinlik = history.state?.d ?? derinlik + 1; history.replaceState({ d: derinlik }, ""); secim.idler.clear(); ciz(); scrollTo(0, 0); });
 
 // ---------- güncelleme ----------
 let SR = null;
