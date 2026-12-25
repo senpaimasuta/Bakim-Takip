@@ -329,12 +329,6 @@ textarea { min-height: 64px; resize: vertical; }
 .ana-kart small { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: auto; padding-top: 14px; font-size: 12px; }
 .menu-soz { flex: 1; line-height: 1.3; }
 .menu-soz small { display: block; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--soluk); }
-/* Ana menünün altındaki ad: kartlardan kalan boşluğun ortasında durur */
-body > div:has(> main > .ana-ad) { display: flex; flex-direction: column; }
-main:has(> .ana-ad) { flex: 1; align-content: stretch; grid-template-rows: auto 1fr; }
-.ana-ad { display: grid; place-items: center; margin: 0; text-align: center; user-select: none; }
-.ana-ad span { font: 400 clamp(40px, min(8vw, 15vh), 150px)/1.2 "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .16em; margin-right: -.16em; background: linear-gradient(180deg, var(--baslik) 15%, var(--mavi) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-@media print { .ana-ad { display: none; } }
 .not-kartlar { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .not-kartlar .kart { display: flex; flex-direction: column; gap: 10px; }
 .not-kartlar .ust, .ajanda li { flex-wrap: nowrap; align-items: start; }
@@ -370,6 +364,7 @@ main:has(> .ana-ad) { flex: 1; align-content: stretch; grid-template-rows: auto 
 .fiyat-giris td { border: 0; padding: 4px; } .fiyat-giris tr:hover { background: none; } .fiyat-giris td:first-child { width: 28%; }
 .fiyat-giris input { padding: 7px 10px; border-radius: 8px; font-size: 13px; } .fiyat-giris input.mono { text-align: right; }
 .evrak-alan { overflow-x: auto; }
+.evrak-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; } .evrak-tarih label { font-weight: 600; font-size: 13px; } .evrak-tarih input { width: 170px; }
 .evrak { box-sizing: border-box; width: 210mm; margin: 0 auto; padding: 16mm; background: #fff; color: #000; font: 12px/1.3 "Times New Roman", serif; box-shadow: 0 10px 30px -10px #0006; }
 .evrak.yatay { width: 297mm; }
 .evrak * { color: inherit; }
@@ -381,7 +376,7 @@ main:has(> .ana-ad) { flex: 1; align-content: stretch; grid-template-rows: auto 
 .evrak b { font-weight: 700; }
 .evrak tr:hover { background: none; }
 .evrak .r { text-align: right; font-variant-numeric: tabular-nums; } .evrak .c { text-align: center; } .evrak .p { text-indent: 30px; text-align: justify; }
-.evrak .tc { width: 60%; text-align: center; font-weight: 700; } .evrak .tc.tam { width: 100%; }
+.evrak .tc { text-align: center; font-weight: 700; } .evrak .tc.buyuk { font-size: 11pt; }
 .evrak .imza { display: flex; justify-content: space-around; gap: 12px; margin-top: 36px; text-align: center; }
 .evrak .grup { display: flex; gap: 30px; margin-top: 14px; padding: 0; font-size: inherit; letter-spacing: 0; text-transform: none; font-weight: 400; } .evrak .grup > div { flex: 1; }
 .evrak .iki { display: grid; grid-template-columns: 175px 1fr; column-gap: 8px; }

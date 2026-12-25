@@ -2,6 +2,26 @@
 // Doğrudan temin dosyaları ve evrakları. isyurdu.js'ten sonra, app.js'ten önce yüklenir. Personel adları koda yazılmaz, kayıtlardan gelir.
 
 const bosTarih = t => tarih(t) || "..../..../....";
+/** Yalnız sayı yazılan numara, dosyanın yılıyla gösterilir: 3 -> 2026-3. Başka biçimde yazılmışsa olduğu gibi kalır. */
+const yilliNo = (no, t1) => /^\d+$/.test(no) ? `${t1.slice(0, 4)}-${+no}` : no;
+const teminNo = t => yilliNo(t.no, t.t1), tarihNo = (t, alan) => `${bosTarih(t[alan])} / ${e(teminNo(t))}`;
+const kisiKey = ad => ad.trim().toLocaleLowerCase("tr"), alfabe = l => [...l].sort((a, b) => a.ad.localeCompare(b.ad, "tr") || (a.unvan || "").localeCompare(b.unvan || "", "tr"));
+/** Atölye kaydındaki "Ad SOYAD (İKM)" yazısı: ad ve unvan. Kısaltma evraktaki gibi noktalı yazılır: İ.K.M. */
+function atolyeKisi(yazi) {
+  const [, ad, unvan = ""] = yazi.trim().match(/^(.*?)\s*(?:\(([^)]*)\))?$/);
+  return { ad, unvan: /^\p{Lu}{2,5}$/u.test(unvan.trim()) ? [...unvan.trim()].join(".") + "." : unvan.trim() };
+}
+/** Görevli seçiminde çıkan herkes: personel ve atölye görevlileri. d: personel kaydının no'su; personelde olmayanın adı ve unvanı (kaydedince personele eklenir) */
+function secilecekler() {
+  const l = V.gorevli.map(k => ({ ...k, d: String(k.id) })), var_ = new Set(l.map(k => kisiKey(k.ad)));
+  for (const a of V.atolye) for (const k of [a.sef, a.yedek1, a.yedek2].map(atolyeKisi)) if (k.ad && !var_.has(kisiKey(k.ad))) { var_.add(kisiKey(k.ad)); l.push({ ...k, d: JSON.stringify(k) }); }
+  return alfabe(l);
+}
+/** Kişi listesi. Aynı kişi iki unvanla kayıtlı olabilir, bu yüzden unvan da yazılır. secili: personel kaydının no'su */
+const kisiSec = (kisiler, ad, etiket, secili) => secKutu(ad, etiket, secenek("", "Seçin", false) + kisiler.map(k => secenek(e(k.d), k.unvan ? `${k.ad} (${k.unvan})` : k.ad, !!k.id && k.id === secili)).join(""));
+const kisiOku = alan => alan.value[0] === "{" ? JSON.parse(alan.value) : +alan.value || 0;
+const SATINALMA = ["Başkan", "1. Üye", "2. Üye"], satinalma = () => [1, 2, 3].map(n => V.gorevli.find(k => k.satinalma === n));
+const kurumMuduru = () => V.gorevli.find(k => /kurumu? müdürü(?! yard)/.test(kisiKey(k.unvan)));
 const say = n => n.toLocaleString("tr-TR");
 const piyasaFiyat = (k, j) => k.piyasa[j] ?? k.fiyat[j];   // tutanakta değiştirilmediyse yaklaşık maliyetteki fiyat
 /** toplam: firmaların teklifi (her kaleme fiyat vermeyen 0), kazanan: en düşük teklifin sırası ya da -1. Tutarlar kuruş. */
@@ -20,35 +40,35 @@ const evHucre = h => typeof h === "number" ? `<td class="r">${para(h)}</td>` : `
 const evTablo = (baslik, satirlar) => `<table>${baslik ? `<tr>${baslik.map(b => `<th>${b}</th>`).join("")}</tr>` : ""}${satirlar.map(r => `<tr>${r.map(evHucre).join("")}</tr>`).join("")}</table>`;
 const evBos = (l, n = 5) => [...l, ...Array.from({ length: Math.max(0, n - l.length) }, () => l[0].map(() => "&nbsp;"))];   // kısa listede boş satırlar
 
-const EVRAK = {
+const EVRAK = {   // tarih: evrakın kendi ekranında girilen tarihi (kayıttaki alan ve etiketi)
   luzum: { ad: "Lüzum Müzekkeresi", yaz: (t, y) => evBas(`T.C.<br>ADALET BAKANLIĞI<br>${KURUM_ADI}<br>MALZEME TALEP FORMU`) +
-    `<table><tr><th colspan="3">Satın Alınması İstenilen Eşyanın</th><th rowspan="2">Ne için İstenildiği</th></tr><tr><th>Cins ve Nev’i</th><th colspan="2">MİKTARI</th></tr>${evBos(t.kalemler.map((k, i) => [e(k.ad), say(k.miktar), e(k.birim), i ? "" : e(t.yer)])).map(r => `<tr>${r.map(evHucre).join("")}</tr>`).join("")}</table>
+    `<table><tr><th colspan="3">Satın Alınması İstenilen Eşyanın</th><th rowspan="2">Ne için İstenildiği</th></tr><tr><th>Cins ve Nev’i</th><th colspan="2">MİKTARI</th></tr>${evBos(t.kalemler.map((k, i) => [e(k.ad), say(k.miktar), e(k.birim), e(t.yer)])).map(r => `<tr>${r.map(evHucre).join("")}</tr>`).join("")}</table>
     <p class="p">Yukarıda cinsi ve miktarı yazılı mal veya hizmetin satın alınması gerektiğini takdirlerinize arz ederim. ${bosTarih(t.t1)}</p><div class="talep">${y.kisi("talep")}</div>
     <p><b>İŞYURDU MÜDÜRLÜĞÜ İHALE YETKİLİSİNE</b></p><p class="p">Yukarıda cins ve miktarı yazılı mal ve hizmet alımının 4734 sayılı Kamu İhale Kanununun amir hükümleri gereğince aşağıda ismi yazılı kişilerin üye olarak katılacağı komisyonca gerçekleştirilmesi ve sözü edilen işlerin ilgili maddelerince usulüne göre ifası aşağıda belirtilen kişilerce kabulü uygun görülmüştür.</p>
     <div class="grup"><div><u><b>Mal ve Hizmet Alım Yapacak Görevliler</b></u>${y.uclu("alim")}</div></div><div class="grup"><div><u><b>Muayene Kabul Yapacak Görevliler</b></u>${y.uclu("asil")}</div><div><u><b>Muayene Kabul Yapacak Yedek Görevliler</b></u>${y.uclu("yedek")}</div></div>
     <div class="mudur">Uygundur. ${bosTarih(t.t1)}<br><br><br><br>${y.kisi("mudur")}<br>İhale Yetkilisi</div>` },
 
-  arastirma: { ad: "Birim Fiyat Araştırması", yaz: (t, y) => `<div class="tc">${TEMIN_TC}</div>` + evBas("BİRİM FİYAT PİYASA ARAŞTIRMASIDIR") +
+  arastirma: { ad: "Birim Fiyat Araştırması", yaz: (t, y) => `<div class="tc buyuk">${TEMIN_TC}</div>` + evBas("BİRİM FİYAT PİYASA ARAŞTIRMASIDIR") +
     `<p class="p">İşyurdu İhale Yetkilisince fiyat araştırması yapmak üzere görevlendirilmemiz nedeniyle, aşağıda cinsi ve nev’i belirtilen emtiaların KDV hariç beher fiyatının bildirilmesi rica olunur. ${bosTarih(t.t1)}</p>` + y.imza(ALIM) +
     evTablo(["Sıra No", "Malın cinsi ve nev’i", "Miktarı", "Birimi", "Birim fiyatı (KDV hariç)"], evBos(y.liste.map(r => [...r, ""]))) +
     `<table class="kase"><tr><td>Satın Alınacak Mal veya Hizmet Muayene ve Kabul Komisyonunun tespitinden sonra teslim alınacaktır. Mal veya Hizmet bedeli peşin ödenecektir. Fiyatlara KDV hariç yazılacaktır.<br>KDV Hariç Toplam bedel üzerinden ‰9,48 Damga Vergisi, İhale sahibinden kesilecektir.<br>Mallar Açık Cezaevimiz İşyurdunda Teslim alınacaktır.</td><td class="c"><b>Oda / Firmanın<br>Adı veya Ticaret Ünvanı - Kaşe İmza</b></td></tr></table>` },
 
-  yaklasik: { ad: "Yaklaşık Maliyet", yatay: true, fiyatli: true, yaz: (t, y) => `<div class="tc tam">${TEMIN_TC}</div>` + evBas("YAKLAŞIK MALİYET HESAP CETVELİ") +
+  yaklasik: { ad: "Yaklaşık Maliyet", tarih: ["ty", "Yaklaşık Maliyet Tarihi"], yatay: true, fiyatli: true, yaz: (t, y) => `<div class="tc">${TEMIN_TC}</div>` + evBas("YAKLAŞIK MALİYET HESAP CETVELİ") +
     evTablo(["Sıra No", "Cinsi", "Mkt", "Birim", ...y.firmalar, "Ortalama birim fiyat", "Toplam"], [...evBos(y.liste.map((r, i) => [...r, ...t.kalemler[i].fiyat, y.h.ortalama[i], t.kalemler[i].miktar * y.h.ortalama[i]])), ["", "<b>GENEL TOPLAM TL</b>", "", "", "", "", "", "", y.h.yaklasik]]) +
-    `<p class="p">Yukarıda cinsi ve nev’i belirtilen emtiaların satın alınmasını teminen görevlendirilmiş olmamız nedeniyle 4734 sayılı Kamu İhale Kanununun 9. maddesi gereğince yaklaşık maliyet çıkarılmış olup iş bu cetvel birlikte imza altına alınmıştır. ${bosTarih(t.t1)}</p>` + y.imza(ALIM) + y.uygun("Uygundur.", t.t1, true) },
+    `<p class="p">Yukarıda cinsi ve nev’i belirtilen emtiaların satın alınmasını teminen görevlendirilmiş olmamız nedeniyle 4734 sayılı Kamu İhale Kanununun 9. maddesi gereğince yaklaşık maliyet çıkarılmış olup iş bu cetvel birlikte imza altına alınmıştır. ${bosTarih(t.ty)}</p>` + y.imza(ALIM) + y.uygun("Uygundur.", t.ty, true) },
 
-  teklif: { ad: "Teklif Mektubu", yaz: (t, y) => evBas("BİRİM FİYAT TEKLİF MEKTUBU") + evTablo(null, [["İdarenin adı", KURUM_ADI], ["Doğrudan temin no", e(t.no)], ["Malın adı", e(t.yer)]]) +
+  teklif: { ad: "Teklif Mektubu", yaz: (t, y) => evBas("BİRİM FİYAT TEKLİF MEKTUBU") + evTablo(null, [["İdarenin adı", KURUM_ADI], ["Tarih / doğrudan temin no", tarihNo(t, "t1")], ["Malın adı", e(t.yer)]]) +
     evTablo(["Sıra No", "Mal kalemi", "Miktarı", "Birimi", "Teklif edilen birim fiyat", "Tutarı"], [...evBos(y.liste.map(r => [...r, "", ""])), ["", "Toplam tutar (KDV hariç)", "", "", "", ""]]) +
     `<p>Tekliflerin toplanacağı son tarih: ${bosTarih(t.son)}</p><div class="teklif-imza">Adı Soyadı / Ticaret Unvanı<br>Kaşe ve İmza</div>` },
 
-  piyasa: { ad: "Piyasa Araştırma Tutanağı", fiyatli: true, yaz: (t, y) => evBas("PİYASA FİYAT ARAŞTIRMA TUTANAĞI") + evTablo(null, [["İdarenin adı", KURUM_ADI], ["İşin adı, niteliği", e(t.yer)], ["Tarih ve nosu", `${bosTarih(t.t2)} ${e(t.no)}`]]) +
+  piyasa: { ad: "Piyasa Araştırma Tutanağı", tarih: ["tp", "Tutanak Tarihi"], fiyatli: true, yaz: (t, y) => evBas("PİYASA FİYAT ARAŞTIRMA TUTANAĞI") + evTablo(null, [["İdarenin adı", KURUM_ADI], ["İşin adı, niteliği", e(t.yer)], ["Tarih / doğrudan temin no", tarihNo(t, "tp")]]) +
     evTablo(["Sıra No", "Mal / hizmet", "Miktar", "Birim", ...y.firmalar.flatMap(f => [f + "<br>Birim", "Tutar"])], [...evBos(y.liste.map((r, i) => [...r, ...[0, 1, 2].flatMap(j => { const f = piyasaFiyat(t.kalemler[i], j); return [f, t.kalemler[i].miktar * f]; })])), ["", "<b>TOPLAM</b>", "", "", ...y.h.toplam.flatMap(x => ["", x])]]) +
     evTablo(["UYGUN GÖRÜLEN KİŞİ / FİRMA<br>ADI", "TOPLAM"], [[y.h.kazanan < 0 ? "(fiyat girilmedi)" : y.firmalar[y.h.kazanan], y.h.toplam[y.h.kazanan] || 0]]) +
-    `<p class="p">4734 sayılı Kamu İhale Kanununun 22/d maddesi uyarınca doğrudan temin usulüyle yapılacak alıma ilişkin piyasa araştırmasında teklif edilen fiyatlar değerlendirilerek yukarıda belirtilen firmadan alım yapılması uygun görülmüştür.</p>` + y.imza(ALIM, ["KOMİSYON BAŞKANI", "ÜYE", "ÜYE"]) + y.uygun("UYGUNDUR.", t.t2) },
+    `<p class="p">4734 sayılı Kamu İhale Kanununun 22/d maddesi uyarınca doğrudan temin usulüyle yapılacak alıma ilişkin piyasa araştırmasında teklif edilen fiyatlar değerlendirilerek yukarıda belirtilen firmadan alım yapılması uygun görülmüştür.</p>` + y.imza(ALIM, ["KOMİSYON BAŞKANI", "ÜYE", "ÜYE"]) + y.uygun("UYGUNDUR.", t.tp) },
 
-  onay: { ad: "İhale Onay Belgesi", yatay: true, fiyatli: true, yaz(t, y) {
+  onay: { ad: "İhale Onay Belgesi", tarih: ["t2", "Onay Tarihi"], yatay: true, fiyatli: true, yaz(t, y) {
     const td = (ic, n = 1, ek = "") => `<td colspan="${n}" ${ek}>${ic}</td>`, tr = (...h) => `<tr>${h.join("")}</tr>`, satir = (sol, sag, d) => tr(td(sol), td(""), td(sag), td(d, 2)), ym = para(y.h.yaklasik), bos = tr(td("&nbsp;", 3));
-    return `<table class="onay-belge"><colgroup>${[27, 5, 31, 7, 30].map(g => `<col style="width:${g}%">`).join("")}</colgroup>` + tr(td("İHALEYİ YAPAN İDARENİN ADI", 2), td(`<b>${TEMIN_IDARE}</b>`, 3)) + tr(td("BELGE TARİH VE SAYISI", 2), td(`<b>${bosTarih(t.t2)} ${e(t.no)}</b>`, 3)) + tr(td(`<b>${TEMIN_IDARE}</b>`, 5, 'class="c"')) +
+    return `<table class="onay-belge"><colgroup>${[27, 5, 31, 7, 30].map(g => `<col style="width:${g}%">`).join("")}</colgroup>` + tr(td("İHALEYİ YAPAN İDARENİN ADI", 2), td(`<b>${TEMIN_IDARE}</b>`, 3)) + tr(td("BELGE TARİH VE SAYISI", 2), td(`<b>${tarihNo(t, "t2")}</b>`, 3)) + tr(td(`<b>${TEMIN_IDARE}</b>`, 5, 'class="c"')) +
       tr(td('<u class="mavi">İHALE İLE İLGİLİ BİLGİLER[1] [Ön İlan Aşaması]</u>', 2), td("İHALE İLE İLGİLİ BİLGİLER", 3, 'class="c"')) +
       satir("İşin Adı, Tanımı ve Niteliği", "İşin Adı, Tanımı ve Niteliği", e(t.yer)) + satir("İşin Tahmini Miktarı", "İşin Miktarı", `${t.kalemler.length} Kalem`) + satir("Yaklaşık Maliyet", "Yaklaşık Maliyet", ym) + satir("Kullanılabilir Ödenek Tutarı", "Kullanılabilir Ödenek Tutarı", ym) +
       satir("Yatırım Proje Numarası (varsa)", "Yatırım Proje Numarası (varsa)", "") + satir("Bütçe Tertibi (varsa)", "Bütçe Tertibi (varsa)", e(t.tertip)) +
@@ -60,7 +80,7 @@ const EVRAK = {
       "</table><b>EK: İdarece hazırlanan yaklaşık maliyet hesap cetveli ve ekli belgeleri</b>";
   } },
 
-  muayene: { ad: "Muayene Kabul", fiyatli: true, yaz(t, y) {
+  muayene: { ad: "Muayene Kabul", tarih: ["t3", "Muayene Kabul Tarihi"], fiyatli: true, yaz(t, y) {
     const f = k => y.h.kazanan < 0 ? 0 : piyasaFiyat(k, y.h.kazanan);
     return evBas(`T.C.<br>${KURUM_ADI}<br><br>MUAYENE KABUL HEYETİ KARARI`) + `<p class="r">${bosTarih(t.t3)}</p>` +
       evTablo(["Malın cinsi ve nev’i", "Miktarı", "Br.", "Fiyatı", "Tutarı (KDV hariç)"], [...evBos(t.kalemler.map(k => [e(k.ad), say(k.miktar), e(k.birim), f(k), k.miktar * f(k)])), ["<b>TOPLAM (KDV HARİÇ)</b>", "", "", "", y.h.toplam[y.h.kazanan] || 0]]) +
@@ -84,51 +104,82 @@ const teminSekme = acik => sekmeler("temin", [["", "evrak", `Dosyalar (${V.temin
 const eskidenAl = () => `<button type="button" id="temin-al">${ik("geri")}Eski Sayfadan Al</button>`;
 
 EK_SONUC.temin = () => {
-  const l = V.temin.filter(t => t.t1.startsWith(yil) && uyar("temin", [t.no, t.yer, tarih(t.t1), ...t.firmalar, ...t.kalemler.map(k => k.ad)]));
+  const l = V.temin.filter(t => t.t1.startsWith(yil) && uyar("temin", [teminNo(t), t.yer, tarih(t.t1), ...t.firmalar, ...t.kalemler.map(k => k.ad)]));
   return `<section class="kart tablo">${liste("temin", ["Doğrudan Temin No / Ne İçin", "Malzeme", "Tarih", ">Yaklaşık Maliyet", "Uygun Görülen Firma", ">İşlem"], l.map(t => {
     const h = teminHesap(t);
-    return { id: t.id, h: `<td><a href="#/temindosya/${t.id}"><b>${e(t.no) || "Numarasız"}</b></a><small>${e(t.yer)}</small></td><td>${e(t.kalemler.slice(0, 3).map(k => k.ad).join(", "))}${t.kalemler.length > 3 ? ` ve ${t.kalemler.length - 3} kalem daha` : ""}</td><td>${tarih(t.t1)}</td><td class="sag para-h">${h.yaklasik ? tl(h.yaklasik) : "-"}</td>
+    return { id: t.id, h: `<td><a href="#/temindosya/${t.id}"><b>${e(teminNo(t)) || "Numarasız"}</b></a><small>${e(t.yer)}</small></td><td>${e(t.kalemler.slice(0, 3).map(k => k.ad).join(", "))}${t.kalemler.length > 3 ? ` ve ${t.kalemler.length - 3} kalem daha` : ""}</td><td>${tarih(t.t1)}</td><td class="sag para-h">${h.yaklasik ? tl(h.yaklasik) : "-"}</td>
       <td>${h.kazanan < 0 ? '<span class="soluk">Fiyat girilmedi</span>' : `${e(t.firmalar[h.kazanan]) || `${h.kazanan + 1}. firma`}<small>${tl(h.toplam[h.kazanan])}</small>`}</td>${islem("temin", t.id)}` };
   }), V.temin.length ? "Bu seçime uyan dosya yok." : "Henüz doğrudan temin dosyası yok.")}</section>`;
 };
 
 EK_SAYFA.temin = a => a === "personel"
-  ? { b: "Doğrudan Temin", a: "Evraklarda imzası olan personel", h: teminSekme("/personel") + `<div class="arac"><div class="dugmeler">${ekDugme("gorevli", 0, "Personel Ekle")}${eskidenAl()}${silDugme}</div></div>
-      <section class="kart tablo">${liste("gorevli", ["Ad Soyad", "Unvan", ">İşlem"], V.gorevli.map(k => ({ id: k.id, h: `<td><b>${e(k.ad)}</b></td><td>${e(k.unvan) || "-"}</td>${islem("gorevli", k.id)}` })), "Henüz personel yok. Ekledikleriniz dosyalarda görevli olarak seçilir.")}</section>` }
+  ? { b: "Doğrudan Temin", a: "Evraklarda imzası olan personel", h: teminSekme("/personel") + `<div class="arac"><div class="dugmeler">${ekDugme("gorevli", 0, "Personel Ekle")}${ekDugme("satinalma", 0, "Satın Alma Personelini Seç", "kisi", "")}${eskidenAl()}${silDugme}</div></div>
+      <section class="kart"><h2>Satın Alma Personeli</h2><dl class="bilgi">${satinalma().map((k, i) => `<div><dt>${SATINALMA[i]}</dt><dd>${k ? `<b>${e(k.ad)}</b><br><span class="kucuk">${e(k.unvan)}</span>` : '<span class="soluk">Seçilmedi</span>'}</dd></div>`).join("")}</dl><p class="soluk kucuk">Yeni doğrudan temin dosyasında alım yapacak görevliler olarak bu sırayla gelir.</p></section>
+      <section class="kart tablo">${liste("gorevli", ["Sıra", "Ad Soyad", "Unvan", ">İşlem"], alfabe(V.gorevli).map((k, i) => ({ id: k.id, h: `<td>${i + 1}</td><td><b>${e(k.ad)}</b></td><td>${e(k.unvan) || "-"}</td>${islem("gorevli", k.id)}` })), "Henüz personel yok. Ekledikleriniz dosyalarda görevli olarak seçilir.")}</section>` }
   : { b: "Doğrudan Temin", a: "Lüzum müzekkeresinden muayene kabule kadar evraklar", yil: true, h: teminSekme("") + `<div class="arac"><div class="dugmeler">${ekDugme("temin", 0, "Yeni Doğrudan Temin")}${eskidenAl()}${silDugme}</div></div>` + araKutu("temin", "Doğrudan temin no, atölye, malzeme, firma") };
 
 EK_SAYFA.temindosya = id => {
   const t = bulK("temin", id), ad = location.hash.split("/")[3], acik = EVRAK[ad] ? ad : "luzum", ev = EVRAK[acik];
   if (!t) return yok("Doğrudan temin dosyası");
   const y = evrakYardim(t);
-  return { b: `Doğrudan Temin ${t.no || "(numarasız)"}`, a: t.yer, h: `<div class="arac ekran"><div class="dugmeler"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button>${ekDugme("temin", t.id, "Dosya Bilgileri", "kalem", "")}${ekDugme("teminfiyat", t.id, "Fiyatları Gir", "para", "")}${acik === "piyasa" ? ekDugme("teminfiyat", `${t.id}|piyasa`, "Yalnız Tutanaktaki Fiyatlar", "kalem", "") : ""}</div><a class="kucuk" href="#/temin">Tüm dosyalar</a></div>` +
+  return { b: `Doğrudan Temin ${teminNo(t) || "(numarasız)"}`, a: t.yer, h: `<div class="arac ekran"><div class="dugmeler"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button>${ekDugme("temin", t.id, "Dosya Bilgileri", "kalem", "")}${ekDugme("teminfiyat", t.id, "Fiyatları Gir", "para", "")}${acik === "piyasa" ? ekDugme("teminfiyat", `${t.id}|piyasa`, "Yalnız Tutanaktaki Fiyatlar", "kalem", "") : ""}</div><a class="kucuk" href="#/temin">Tüm dosyalar</a></div>` +
     sekmeler("temindosya/" + t.id, Object.entries(EVRAK).map(([k, x]) => ["/" + k, "evrak", x.ad]), "/" + acik) + (ev.fiyatli && y.h.kazanan < 0 ? `<p class="bilgi-kutu ekran">Firmaların bütün kalemlere verdiği fiyatlar girilmedi. Fiyatları Gir düğmesiyle ekleyin.</p>` : "") +
+    (ev.tarih ? `<div class="evrak-tarih ekran"><label for="evrak-tarih">${ev.tarih[1]}</label><input type="date" id="evrak-tarih" data-evrak-tarih="${t.id}|${acik}" value="${e(t[ev.tarih[0]])}"><small class="soluk">Seçince kaydedilir. Boş bırakılırsa evrakta elle doldurmak için noktalı yer kalır.</small></div>` : "") +
     `<style>@page{size:A4 ${ev.yatay ? "landscape" : "portrait"};margin:0}</style><div class="evrak-alan"><article class="evrak ${ev.yatay ? "yatay" : ""}">${ev.yaz(t, y)}</article></div>` };
 };
 
 // ---------- formlar ----------
-const GOREV = [["Alım yapacak görevliler", "alim", ["1. görevli", "2. görevli", "3. görevli"]], ["Muayene kabul, asil", "asil", ["Başkan", "Üye", "Üye"]], ["Muayene kabul, yedek", "yedek", ["1. yedek", "2. yedek", "3. yedek"]]];
+const GOREV = [["Alım yapacak görevliler", "alim", ["Başkan", "Üye", "Üye"]], ["Muayene kabul, asil", "asil", ["Başkan", "Üye", "Üye"]], ["Muayene kabul, yedek", "yedek", ["1. yedek", "2. yedek", "3. yedek"]]];
 EK_FORM.gorevli = id => {
   const k = bulK("gorevli", id) || {};
   formAc(+id ? "Personeli Düzenle" : "Personel Ekle", kutu("ad", "Ad Soyad", k.ad, { genis: 1, zorunlu: 1, ek: 'list="l-kisi"' }) + kutu("unvan", "Unvan", k.unvan, { genis: 1, ek: 'placeholder="Örn: İdare Memuru"' }) + `<datalist id="l-kisi">${V.rehber.filter(r => r.grup === "personel").map(r => `<option value="${e(r.ad)}">`).join("")}</datalist>`,
     (x, kid) => kaydetEk("gorevli", { id: kid || +id || null, ...oku(x, "ad", "unvan") }));
 };
+EK_FORM.satinalma = () => {
+  const kisiler = secilecekler(), l = satinalma();
+  formAc("Satın Alma Personeli", SATINALMA.map((m, i) => kisiSec(kisiler, "uye" + i, m, l[i]?.id)).join("") + `<p class="bilgi-kutu">Yeni dosyalarda alım yapacak görevliler olarak kendiliğinden seçilir. Kayıtlı dosyalar değişmez.</p>`,
+    x => kaydetEk("satinalma", { uyeler: [0, 1, 2].map(i => kisiOku(x["uye" + i])) }));
+};
 EK_FORM.temin = id => {
-  const son = V.temin.reduce((a, b) => !a || b.id > a.id ? b : a, null), g = V.bugun;   // görevliler ve bütçe tertibi son dosyadan gelir
-  const t = bulK("temin", id) || { t1: g, son: g, t2: g, t3: g, tertip: son?.tertip, gorevliler: son?.gorevliler || {}, firmalar: ["", "", ""], kalemler: [] };
-  const sec = (ad, etiket) => secKutu(ad, etiket, secenek("", "Seçin", false) + V.gorevli.map(k => secenek(k.id, k.ad, k.id === t.gorevliler[ad])).join("")), gun = (ad, etiket) => kutu(ad, etiket, t[ad], { tur: "date" });
-  formAc(+id ? "Dosya Bilgilerini Düzenle" : "Yeni Doğrudan Temin", kutu("no", "Doğrudan Temin No", t.no) + kutu("tertip", "Bütçe Tertibi", t.tertip) + kutu("yer", "Ne İçin İstenildiği", t.yer, { genis: 1, zorunlu: 1, ek: 'placeholder="Örn: Tabldot Atölyesi"' }) +
+  const son = V.temin.reduce((a, b) => !a || b.id > a.id ? b : a, null), g = V.bugun;   // ihale yetkilisi ve alım görevlileri personelden, talep eden ile muayene üyeleri atölyeden, kalanlar ve bütçe tertibi son dosyadan gelir
+  const alim = satinalma(), mudur = kurumMuduru();
+  const t = bulK("temin", id) || { t1: g, son: g, ty: "", tp: "", t2: "", t3: "", tertip: son?.tertip, yer: "", no: "", gorevliler: { ...son?.gorevliler, ...(mudur && { mudur: mudur.id }), ...(alim.some(Boolean) && Object.fromEntries(alim.map((k, i) => ["alim" + i, k?.id || 0]))), talep: 0, asil1: 0, asil2: 0 }, firmalar: ["", "", ""], kalemler: [] };
+  const kisiler = secilecekler(), buAtolye = V.atolye.find(a => kisiKey(a.ad) === kisiKey(t.yer)), diger = !buAtolye && (t.yer || !V.atolye.length);
+  const sec = (ad, etiket) => kisiSec(kisiler, ad, etiket, t.gorevliler[ad]), gun = (ad, etiket) => kutu(ad, etiket, t[ad], { tur: "date" });
+  formAc(+id ? "Dosya Bilgilerini Düzenle" : "Yeni Doğrudan Temin", kutu("no", "Doğrudan Temin No", t.no, { not: " ", ek: 'placeholder="Yalnız sıra: 1, 2, 3"' }) + kutu("tertip", "Bütçe Tertibi", t.tertip) + secKutu("atolye", "Hangi Atölye İçin", secenek("", "Seçin", false) + V.atolye.map(a => secenek(a.id, a.ad, a === buAtolye)).join("") + secenek("diger", "Diğer (elle yazılacak)", diger), { genis: 1, zorunlu: 1 }) + kutu("yer", "Ne İçin İstenildiği", t.yer, { genis: 1, zorunlu: 1 }) +
     satirKutu("teminkalem", "Talep Edilen Malzemeler", [["ad", "Cinsi ve Nev’i", "2fr"], ["miktar", "Miktar", "1fr", "sayi"], ["birim", "Birim", "1fr"], ["sira", "", "", "gizli"]], t.kalemler.map((k, sira) => ({ ...k, sira }))) +
-    kutu("t1", "Lüzum Tarihi", t.t1, { tur: "date", zorunlu: 1 }) + gun("son", "Son Teklif Tarihi") + gun("t2", "Onay Tarihi") + gun("t3", "Muayene Tarihi") +
-    (V.gorevli.length ? "" : `<p class="bilgi-kutu">Görevlileri seçebilmek için önce Personel sekmesinden personel ekleyin.</p>`) + sec("talep", "Talep Eden") + sec("mudur", "İhale Yetkilisi") +
+    kutu("t1", "Lüzum Tarihi", t.t1, { tur: "date", zorunlu: 1 }) + gun("son", "Son Teklif Tarihi") +
+    (kisiler.length ? "" : `<p class="bilgi-kutu">Görevlileri seçebilmek için önce Personel sekmesinden personel ekleyin.</p>`) + `<p class="bilgi-kutu" id="atolye-not" hidden></p>` + sec("talep", "Talep Eden") + sec("mudur", "İhale Yetkilisi") + (mudur ? "" : `<p class="bilgi-kutu">İhale yetkilisinin kendiliğinden gelmesi için Personel sekmesinde unvanı Kurum Müdürü olan bir kişi bulunmalıdır.</p>`) +
     GOREV.map(([ad, k, l]) => `<div class="bolum"><span class="etiket">${ad}</span><div class="uc-alan">${l.map((m, i) => sec(k + i, m)).join("")}</div></div>`).join(""),
     async (x, kid) => {
       // Kalemin fiyatları satırla birlikte taşınır; araya satır eklemek ya da silmek fiyatları kaydırmaz
       const kalemler = satirOku(x, "teminkalem").map(({ sira, ...k }) => ({ fiyat: [0, 0, 0], piyasa: [null, null, null], ...(sira === "" ? {} : { fiyat: t.kalemler[sira].fiyat, piyasa: t.kalemler[sira].piyasa }), ...k }));
-      const yeni = await kaydetEk("temin", { id: kid || +id || null, ...oku(x, "no", "tertip", "yer", "t1", "son", "t2", "t3"), firmalar: t.firmalar, kalemler, gorevliler: Object.fromEntries(["talep", "mudur", ...GOREV.flatMap(q => [0, 1, 2].map(i => q[1] + i))].map(a => [a, +x[a].value || 0])) });
+      const yeni = await kaydetEk("temin", { id: kid || +id || null, ...oku(x, "no", "tertip", "yer", "t1", "son"), ty: t.ty, tp: t.tp, t2: t.t2, t3: t.t3, firmalar: t.firmalar, kalemler, gorevliler: Object.fromEntries(["talep", "mudur", ...GOREV.flatMap(q => [0, 1, 2].map(i => q[1] + i))].map(a => [a, kisiOku(x[a])])) });
       if (!+id) location.hash = "#/temindosya/" + yeni;
       return yeni;
-    });
+    }, { kur: x => {
+      const goster = () => {
+        x.yer.closest(".alan").hidden = x.atolye.value !== "diger";
+        const y = x.t1.value.slice(0, 4), no = x.no.value.trim(), sira = Math.max(0, ...V.temin.filter(k => k.t1.startsWith(y) && /^\d+$/.test(k.no)).map(k => +k.no)) + 1;
+        $("#n-no", x).textContent = !y ? "" : /^\d+$/.test(no) ? `Evrakta ${yilliNo(no, y)} olarak yazılır.` : no ? "" : `Sıradaki numara: ${sira}`;
+      };
+      x.addEventListener("input", goster); goster();
+      x.atolye.addEventListener("change", () => {
+        goster();
+        const a = bulK("atolye", x.atolye.value), not = $("#atolye-not", x);
+        if (!a) { if (!x.atolye.value) x.yer.value = ""; else x.yer.focus(); not.hidden = true; return; }
+        x.yer.value = a.ad;
+        const harf = u => kisiKey(u || "").replace(/[^\p{L}\d]/gu, "");
+        const bul = yazi => { const a = atolyeKisi(yazi), l = kisiler.filter(k => kisiKey(k.ad) === kisiKey(a.ad)); return (l.find(k => harf(k.unvan) === harf(a.unvan)) || l[0])?.d || ""; };
+        const adi = g => kisiler.find(k => k.d === x[g].value)?.ad, key = g => kisiKey(adi(g) || "");
+        x.talep.value = x.asil1.value = bul(a.sef); x.asil2.value = bul(a.yedek1);
+        // Aynı kişi muayenede hem üye hem başkan ya da yedek olmasın: önceki dosyadan gelen yer boşaltılır
+        const cikan = ["asil0", "yedek0", "yedek1", "yedek2"].filter(g => key(g) && [key("asil1"), key("asil2")].includes(key(g))).map(g => { const ad = adi(g); x[g].value = ""; return ad; });
+        not.textContent = [a.sef && a.yedek1 ? `Talep eden ve muayene üyeleri ${a.ad} kaydından geldi. İzinli olan varsa listeden başkasını seçin.` : `${a.ad} kaydında atölye şefi ya da 1. yedek yazılı değil. Boş kalanı listeden seçin.`,
+          cikan.length ? `${cikan.join(", ")} artık üye olduğu için eski yerinden çıkarıldı, oraya başkasını seçin.` : ""].join(" ");
+        not.hidden = false;
+      });
+    } });
 };
 /** alan "fiyat": yaklaşık maliyet fiyatları; "piyasa": yalnız tutanakta geçecek fiyatlar, boş bırakılan yaklaşık maliyetten gelir */
 EK_FORM.teminfiyat = (id, alan = "fiyat") => {
@@ -147,6 +198,17 @@ document.addEventListener("click", ev => {
   const k = teminAl.kutu = Object.assign(document.createElement("input"), { type: "file", accept: ".json" });
   k.onchange = () => k.files.length && teminAl(k.files[0]).catch(x => bildir(x.message, true));
   k.click();
+});
+// Evrakın tarihi: kutu yerinde kalır (yazarken imleç kaçmasın), yalnız evrak yenilenir; kayıtlar sırayla gider
+let tarihSirasi = Promise.resolve();
+document.addEventListener("change", ev => {
+  const x = ev.target.closest("[data-evrak-tarih]");
+  if (!x || (x.value && x.value < "2000")) return;   // yıl yazılırken 0002, 0020 gibi ara değerler gelir
+  const [id, ad] = x.dataset.evrakTarih.split("|"), t = bulK("temin", id);
+  t[EVRAK[ad].tarih[0]] = x.value;
+  $(".evrak").innerHTML = EVRAK[ad].yaz(t, evrakYardim(t));
+  const kayit = structuredClone(t);
+  tarihSirasi = tarihSirasi.then(() => kaydetEk("temin", kayit)).then(() => bildir("Tarih kaydedildi."), h => { bildir(h.message, true); return yenile(); }).catch(() => {});
 });
 /** Bu bölümden önce kullanılan dogrudan_temin.html sayfasının "Yedek al" dosyası */
 async function teminAl(dosya) {
