@@ -19,9 +19,11 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.16"
+SURUM = "1.17"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.17", "2026-12-25", ["Doğrudan Temin bölümü eklendi: malzeme, görevli ve fiyatlar bir kez girilir, yedi evrak hazır çıkar.",
+                            "Daha önce kullanılan doğrudan temin sayfasının yedek dosyası bu bölüme alınabilir."]),
     ("1.16", "2026-12-25", ["Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",
                             "Ajandadaki bir kayıt, satırındaki düğmeyle Notlar'a taşınabilir."]),
     ("1.15", "2026-12-25", ["Notlar ve Ajanda bölümü eklendi: tarih verilen işler ajandada ve takvimde, tarihsiz olanlar notlarda durur.",

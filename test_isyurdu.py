@@ -63,6 +63,39 @@ class Isyurdu(unittest.TestCase):
         k = load_workbook(io.BytesIO(self.iste("/api/liste?tur=ihale")[1]))["Kalemler"]
         self.assertEqual([[h.value for h in r][3:] for r in k.iter_rows(min_row=2) if r[0].value == "2030/1"], [["İp", 2.5, 1, 2.5]])
 
+    def test_dogrudan_temin(self):
+        p = [self.tamam("/api/gorevli", {"ad": f"Deneme Kişi {n}", "unvan": "Memur"})["id"] for n in "AB"]
+        self.red("/api/gorevli", {"ad": "deneme kişi a"}, "zaten kayıtlı")
+        t = {"no": "T-1", "yer": "Deneme Atölyesi", "t1": "2030-01-05", "firmalar": ["X", "Y", "Z"], "gorevliler": {"talep": p[0]},
+             "kalemler": [{"ad": "Kömür", "miktar": 2.5, "birim": "KG", "fiyat": [100, 200, 300], "piyasa": [None, 150, None]}]}
+        i = self.tamam("/api/temin", t)["id"]
+        k = self.bul("temin", i)
+        self.assertEqual((k["kalemler"], k["firmalar"], k["gorevliler"]["talep"], k["gorevliler"]["mudur"], k["son"]), (t["kalemler"], t["firmalar"], p[0], 0, ""))
+        self.red("/api/temin", {**t, "kalemler": []}, "En az bir malzeme")
+        self.red("/api/temin", {**t, "yer": ""}, "Ne için")
+        self.red("/api/temin", {**t, "t1": ""}, "Lüzum tarihi")
+        self.red("/api/temin", {**t, "gorevliler": {"talep": 99999}}, "personel bulunamadı")
+        self.red("/api/temin", {**t, "kalemler": [{"ad": "K", "miktar": 1, "fiyat": [1.5]}]}, "geçerli bir tutar değil")
+        self.red("/api/sil", {"tur": "gorevli", "idler": [p[0]]}, "silinemez")
+        self.tamam("/api/sil", {"tur": "gorevli", "idler": [p[1]]})
+        self.tamam("/api/sil", {"tur": "temin", "idler": [i]})
+        self.tamam("/api/sil", {"tur": "gorevli", "idler": [p[0]]})
+
+    def test_dogrudan_temin_eski_sayfa(self):
+        dosya = lambda **m: {"id": "k1", "items": [{"ad": "KÖMÜR", "mik": 4000, "br": "KG", "f": [56.25, 57.5, 57], "g": [None, 55.1, None]}], "firms": ["A", "B", "C"], "s": {"talep": "p0", "mudur": "p1", "alim0": ""},
+                             "m": {"yer": "TABLDOT", "no": "", "tertip": "03", "t1": "2030-02-09", "son": "", "t2": "2030-02-10", "t3": "", **m}}
+        yedek = {"per": [{"id": "p0", "ad": "Eski Kişi", "unvan": "Memur"}, {"id": "p1", "ad": "Eski Müdür", "unvan": "Müdür"}, {"id": "p2", "ad": "", "unvan": ""}], "kayit": [dosya(), dosya(no="BOZUK", t1="")]}
+        gonder = lambda v: self.tamam("/api/teminaktar", v)
+        s = gonder(yedek)
+        self.assertEqual((s["temin"], s["gorevli"], s["atlanan"], len(s["uyarilar"])), (1, 2, 0, 1))
+        k = next(x for x in self.liste("temin") if x["yer"] == "TABLDOT")
+        self.assertEqual((k["kalemler"][0]["fiyat"], k["kalemler"][0]["piyasa"]), ([5625, 5750, 5700], [None, 5510, None]))
+        self.assertEqual(self.bul("gorevli", k["gorevliler"]["mudur"])["ad"], "Eski Müdür")
+        s = gonder(yedek)
+        self.assertEqual((s["temin"], s["gorevli"], s["atlanan"]), (0, 0, 1))
+        self.red("/api/teminaktar", {"x": 1}, "tanınmadı")
+        self.red("/api/teminaktar", [1], "tanınmadı")
+
     def test_notlar(self):
         self.red("/api/notlar", {"baslik": " "}, "Not boş")
         self.red("/api/notlar", {"metin": "x", "tarih": "2030-02-01"}, "Başlık")

@@ -361,6 +361,9 @@ def sil(v):
                     raise Hata(f"{k['ad']} kalemine bağlı sözleşme var, silinemez.")
             if b.execute("SELECT COUNT(*) FROM kalem").fetchone()[0] <= len(set(idler)):
                 raise Hata("En az bir bakım kalemi kalmalıdır.")
+    if tur == "gorevli":
+        with closing(baglan()) as b:
+            isyurdu.gorevli_silinebilir(b, idler)
     if tur != "dosya":
         yedekle(YEDEKLER / f"silme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S-%f}.db")
         for eski in sorted(YEDEKLER.glob("silme-oncesi-*.db"))[:-20]:
@@ -611,7 +614,7 @@ class Istek(BaseHTTPRequestHandler):
     def oku(self):
         u = urlparse(self.path)
         s = {k: d[0] for k, d in parse_qs(u.query).items()}
-        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/isyurdu.js": ("isyurdu.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
+        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/isyurdu.js": ("isyurdu.js", "text/javascript"), "/temin.js": ("temin.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
                  "/logo.png": ("logo.png", "image/png"), "/bayrak.svg": ("bayrak.svg", "image/svg+xml")}
         if u.path in sabit:
             ad, tur = sabit[u.path]
@@ -661,6 +664,8 @@ class Istek(BaseHTTPRequestHandler):
             return self.yanit({"id": dosya_ekle(s.get("tur"), int(s.get("id", "0")), s.get("ad", ""), self.govde)})
         if u.path == "/api/aktar":
             return self.yanit(isyurdu.aktar(self.govde))
+        if u.path == "/api/teminaktar":
+            return self.yanit(isyurdu.temin_aktar(self.govde))
         v = json.loads(self.govde or b"{}")
         if u.path == "/api/sil":
             return self.yanit({"silinen": sil(v)})

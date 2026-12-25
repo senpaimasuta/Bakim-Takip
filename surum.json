@@ -1,8 +1,10 @@
 {
- "surum": "1.16",
- "boyut": 10179106,
- "sha256": "12ea0d61fd71ac02fb47d6d0f8da3784664fdbc282c44419f8d73728114d8d88",
+ "surum": "1.17",
+ "boyut": 10192558,
+ "sha256": "666d2655f9c94e35c88f969944f96be8c8f693df382adb30c4d41b04d1da03b5",
  "yenilikler": [
+  "Doğrudan Temin bölümü eklendi: malzeme, görevli ve fiyatlar bir kez girilir, yedi evrak hazır çıkar.",
+  "Daha önce kullanılan doğrudan temin sayfasının yedek dosyası bu bölüme alınabilir.",
   "Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",
   "Ajandadaki bir kayıt, satırındaki düğmeyle Notlar'a taşınabilir.",
   "Notlar ve Ajanda bölümü eklendi: tarih verilen işler ajandada ve takvimde, tarihsiz olanlar notlarda durur.",
@@ -10,8 +12,6 @@
   "Güncelleme Notları sayfası eklendi.",
   "Başka sekmeye geçince arama kutusu temizlenir.",
   "Formlarda dolu bir satır silinirken de onay sorulur.",
-  "Program ekranı kaplayarak açılır, ana menünün altında ad yazar.",
-  "Excel'den Al düzeltildi: seçilen dosya artık kaybolmuyor.",
-  "Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir."
+  "Program ekranı kaplayarak açılır, ana menünün altında ad yazar."
  ]
 }

@@ -1,4 +1,4 @@
-"""İşyurdu bölümleri: telefon rehberi, atölyeler ve fiyatlar, maliyetler, ihaleler, notlar ve ajanda.
+"""İşyurdu bölümleri: telefon rehberi, atölyeler ve fiyatlar, maliyetler, ihaleler, doğrudan temin, notlar ve ajanda.
 
 Excel'den aktarma da buradadır. Kişi ve firma bilgisi koda yazılmaz; hepsi kullanıcının dosyasından okunur.
 """
@@ -34,9 +34,15 @@ CREATE TABLE IF NOT EXISTS ihale (
 CREATE TABLE IF NOT EXISTS notlar (
   id INTEGER PRIMARY KEY AUTOINCREMENT, baslik TEXT NOT NULL, metin TEXT NOT NULL DEFAULT '', tarih TEXT NOT NULL DEFAULT '', saat TEXT NOT NULL DEFAULT '',
   yapildi INTEGER NOT NULL DEFAULT 0, degisti TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gorevli (id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, unvan TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS temin (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, no TEXT NOT NULL DEFAULT '', yer TEXT NOT NULL, tertip TEXT NOT NULL DEFAULT '',
+  t1 TEXT NOT NULL, son TEXT NOT NULL DEFAULT '', t2 TEXT NOT NULL DEFAULT '', t3 TEXT NOT NULL DEFAULT '',
+  firmalar TEXT NOT NULL, kalemler TEXT NOT NULL, gorevliler TEXT NOT NULL);
 """
-TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id", "notlar": "tarih, saat, id"}
-JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler")}
+TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id", "notlar": "tarih, saat, id",
+            "gorevli": "id", "temin": "t1 DESC, id DESC"}
+JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler"), "temin": ("firmalar", "kalemler", "gorevliler")}
 GRUP = {"firma": "Firma", "personel": "Personel", "kurum": "Kurum"}
 
 
@@ -177,7 +183,88 @@ def not_kaydet(b, v):
     return s.yaz(b, "notlar", v.get("id"), a)
 
 
-KAYDET = {"notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
+def gorevli_kaydet(b, v):
+    ad = s.metin(v, "ad", "Ad soyad", True, 100)
+    if any(s.sade(x["ad"]) == s.sade(ad) for x in b.execute("SELECT ad FROM gorevli WHERE id <> ?", (v.get("id") or 0,))):
+        raise s.Hata(f"{ad} zaten kayıtlı.")
+    return s.yaz(b, "gorevli", v.get("id"), {"ad": ad, "unvan": s.metin(v, "unvan", "Unvan", en_cok=100)})
+
+
+GOREVLER = ("talep", "mudur", *(g + n for g in ("alim", "asil", "yedek") for n in "012"))
+
+
+def temin_kaydet(b, v):
+    """Doğrudan temin dosyası. fiyat: yaklaşık maliyet için üç firmanın fiyatı; piyasa: tutanakta değiştirilen fiyat ya da None."""
+    a = {"no": s.metin(v, "no", "Doğrudan temin no", en_cok=60), "yer": s.metin(v, "yer", "Ne için istenildiği", True), "tertip": s.metin(v, "tertip", "Bütçe tertibi", en_cok=60),
+         "t1": s.tarih_al(v, "t1", "Lüzum tarihi"), "son": s.tarih_al(v, "son", "Son teklif tarihi", False), "t2": s.tarih_al(v, "t2", "Onay tarihi", False),
+         "t3": s.tarih_al(v, "t3", "Muayene tarihi", False)}
+    uclu = lambda k, alan: (list(k.get(alan) or []) + [None] * 3)[:3]
+    fiyat = lambda x, ad: s.kurus({"f": x}, "f", f"{ad} fiyatı")
+    kalemler = []
+    for k in satirlar(v, "kalemler"):
+        ad, m = s.metin(k, "ad", "Malzeme adı", True), k.get("miktar")
+        if type(m) not in (int, float) or not 0 <= m < 10**10:
+            raise s.Hata(f"{ad} için miktar geçerli değil.")
+        kalemler.append({"ad": ad, "miktar": m, "birim": s.metin(k, "birim", "Birim", en_cok=20) or "ADET",
+                         "fiyat": [fiyat(x, ad) for x in uclu(k, "fiyat")], "piyasa": [None if x is None else fiyat(x, ad) for x in uclu(k, "piyasa")]})
+    if not kalemler:
+        raise s.Hata("En az bir malzeme girin.")
+    g = v.get("gorevliler") or {}
+    kayitli = {x["id"] for x in b.execute("SELECT id FROM gorevli")} | {0}
+    gorevliler = {k: g.get(k) or 0 for k in GOREVLER}
+    if not set(gorevliler.values()) <= kayitli:
+        raise s.Hata("Seçilen personel bulunamadı. Sayfayı yenileyip tekrar deneyin.")
+    firmalar = [s.metin({"f": x}, "f", "Firma adı") for x in uclu(v, "firmalar")]
+    return s.yaz(b, "temin", v.get("id"), {**a, "firmalar": paket(firmalar), "kalemler": paket(kalemler), "gorevliler": paket(gorevliler)})
+
+
+def gorevli_silinebilir(b, idler):
+    """Bir dosyada imzası olan personel silinirse evraklar imzasız kalır."""
+    for t in b.execute("SELECT no, yer, gorevliler FROM temin"):
+        for i in set(json.loads(t["gorevliler"]).values()) & set(idler):
+            raise s.Hata(f"{s.tek(b, 'gorevli', i)['ad']}, {t['no'] or t['yer']} dosyasında görevli, silinemez. Önce o dosyada başkasını seçin.")
+
+
+def temin_aktar(icerik):
+    """Bu bölümden önce kullanılan dogrudan_temin.html sayfasının yedek dosyası (json). Kayıtlı olanlar ikinci kez eklenmez."""
+    try:
+        v = json.loads(icerik.decode("utf-8-sig"))
+        kisiler = [(str(p["id"]), {"ad": p["ad"], "unvan": p.get("unvan", "")}) for p in v["per"] if str(p["ad"]).strip()]
+        krs = lambda x: None if x is None else round(float(x or 0) * 100)
+        dosyalar = [{**{a: k["m"].get(a) or "" for a in ("no", "yer", "tertip", "t1", "son", "t2", "t3")}, "firmalar": k["firms"], "s": k["s"],
+                     "kalemler": [{"ad": x["ad"], "miktar": x["mik"] or 0, "birim": x["br"], "fiyat": [krs(f) or 0 for f in x["f"]], "piyasa": [krs(f) for f in x.get("g") or []]}
+                                  for x in k["items"] if str(x["ad"]).strip()]} for k in v["kayit"]]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise s.Hata("Dosya tanınmadı. Eski doğrudan temin sayfasında Kayıtlar, Yedek al ile inen dosyayı seçin.")
+    s.yedekle(s.YEDEKLER / f"aktarma-oncesi-{datetime.now():%Y-%m-%d-%H%M%S-%f}.db")
+    sonuc = {"temin": 0, "gorevli": 0, "atlanan": 0, "uyarilar": []}
+    with closing(s.baglan()) as b, b:
+        var, no = {s.sade(x["ad"]): x["id"] for x in b.execute("SELECT id, ad FROM gorevli")}, {}
+        for eski, k in kisiler:
+            ad = s.sade(k["ad"])
+            if ad not in var:
+                var[ad] = gorevli_kaydet(b, k)
+                sonuc["gorevli"] += 1
+            no[eski] = var[ad]
+        ozet = lambda: {(x["no"], x["yer"], x["t1"], x["kalemler"]) for x in b.execute("SELECT no, yer, t1, kalemler FROM temin")}
+        for k in reversed(dosyalar):
+            etiket = " ".join(filter(None, [k["no"], k["yer"]])) or "Adsız dosya"
+            onceki = ozet()
+            try:
+                kid = temin_kaydet(b, {**k, "gorevliler": {g: no.get(str(k["s"].get(g)), 0) for g in GOREVLER}})
+            except s.Hata as h:
+                sonuc["uyarilar"].append(f"{etiket}: {h} Bu dosya alınmadı.")
+                continue
+            x = s.tek(b, "temin", kid)
+            if (x["no"], x["yer"], x["t1"], x["kalemler"]) in onceki:
+                b.execute("DELETE FROM temin WHERE id = ?", (kid,))
+                sonuc["atlanan"] += 1
+            else:
+                sonuc["temin"] += 1
+    return sonuc
+
+
+KAYDET = {"gorevli": gorevli_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
 
 
 # ---------- Excel'e aktarma ----------
