@@ -41,10 +41,15 @@ CREATE TABLE IF NOT EXISTS temin (
   t1 TEXT NOT NULL, son TEXT NOT NULL DEFAULT '', t2 TEXT NOT NULL DEFAULT '', t3 TEXT NOT NULL DEFAULT '',
   firmalar TEXT NOT NULL, kalemler TEXT NOT NULL, gorevliler TEXT NOT NULL,
   ty TEXT NOT NULL DEFAULT '', tp TEXT NOT NULL DEFAULT '');  -- t1 lüzum, ty yaklaşık maliyet, tp piyasa tutanağı, t2 onay, t3 muayene
+CREATE TABLE IF NOT EXISTS fiyatkarar (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, atolye_id INTEGER REFERENCES atolye(id) ON DELETE SET NULL, atolye TEXT NOT NULL,
+  karar_tarihi TEXT NOT NULL, karar_no TEXT NOT NULL DEFAULT '', gecerlilik TEXT NOT NULL, gundem TEXT NOT NULL, metin TEXT NOT NULL,
+  kdv INTEGER NOT NULL, dahil_goster INTEGER NOT NULL DEFAULT 1, kalemler TEXT NOT NULL, imzacilar TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kurul (id INTEGER PRIMARY KEY AUTOINCREMENT, rol TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, unvan TEXT NOT NULL DEFAULT '');  -- fiyat kararlarında kendiliğinden gelen imzacılar
 """
 TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id", "notlar": "tarih, saat, id",
-            "gorevli": "id", "temin": "t1 DESC, id DESC"}
-JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler"), "temin": ("firmalar", "kalemler", "gorevliler")}
+            "gorevli": "id", "temin": "t1 DESC, id DESC", "fiyatkarar": "karar_tarihi DESC, id DESC", "kurul": "id"}
+JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler"), "temin": ("firmalar", "kalemler", "gorevliler"), "fiyatkarar": ("kalemler", "imzacilar")}
 GRUP = {"firma": "Firma", "personel": "Personel", "kurum": "Kurum"}
 
 
@@ -300,7 +305,53 @@ def temin_aktar(icerik):
     return sonuc
 
 
-KAYDET = {"gorevli": gorevli_kaydet, "satinalma": satinalma_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
+KARAR_ROLLERI = ("mudur", "mudur2", "muhasebe", "idare", "ek", "ambar", "katip", "sef")  # kararda imza sırası
+
+
+def imzaci_al(v, alan):
+    """Fiyat kararı imzacıları, imza sırasıyla. Ad ve unvan karara yazılır; personel sonradan değişse de eski karar değişmez."""
+    l = [{"rol": k.get("rol"), "ad": s.metin(k, "ad", "İmzacı", True, 100), "unvan": s.metin(k, "unvan", "İmzacının unvanı", en_cok=100), "izinli": bool(k.get("izinli"))} for k in satirlar(v, alan)]
+    roller, adlar = [k["rol"] for k in l], [s.sade(k["ad"]) for k in l]
+    if any(r not in KARAR_ROLLERI for r in roller) or len(set(roller)) < len(roller):
+        raise s.Hata("İmzacılar okunamadı. Sayfayı yenileyip tekrar deneyin.")
+    for k in l:
+        if adlar.count(s.sade(k["ad"])) > 1:
+            raise s.Hata(f"{k['ad']} iki yerde imzacı seçilmiş.")
+    return sorted(l, key=lambda k: KARAR_ROLLERI.index(k["rol"]))
+
+
+def kurul_kaydet(b, v):
+    l = imzaci_al(v, "uyeler")
+    b.execute("DELETE FROM kurul")
+    b.executemany("INSERT INTO kurul (rol, ad, unvan) VALUES (?, ?, ?)", [(k["rol"], k["ad"], k["unvan"]) for k in l])
+    return 0
+
+
+def fiyatkarar_kaydet(b, v):
+    eski = s.tek(b, "fiyatkarar", v["id"]) if v.get("id") else None
+    atolye = {"atolye_id": eski["atolye_id"], "atolye": eski["atolye"]} if eski else {"atolye_id": (a := s.tek(b, "atolye", s.tam(v, "atolye_id")))["id"], "atolye": a["ad"]}
+    a = {**atolye, "karar_tarihi": s.tarih_al(v, "karar_tarihi", "Karar tarihi"), "karar_no": s.metin(v, "karar_no", "Karar no", en_cok=40), "gecerlilik": s.tarih_al(v, "gecerlilik", "Geçerlilik tarihi"),
+         "gundem": s.metin(v, "gundem", "Toplantının konusu", True, 1000), "metin": s.metin(v, "metin", "Karar metni", True, 4000), "kdv": v.get("kdv"), "dahil_goster": 1 if v.get("dahil_goster") else 0}
+    if (m := re.fullmatch(r"(?:(\d{4})\s*/\s*)?0*([1-9]\d*)", a["karar_no"], re.A)) and m[1] in (None, a["karar_tarihi"][:4]):
+        a["karar_no"] = m[2]  # yalnız sıra saklanır, yılı karar tarihinden gelir
+    if type(a["kdv"]) is not int or not 0 <= a["kdv"] <= 100:
+        raise s.Hata("KDV oranı 0 ile 100 arasında olmalıdır.")
+    kalemler = []
+    for k in satirlar(v, "kalemler"):
+        ad = s.metin(k, "ad", "Ürün adı", True)
+        haric, dahil = s.kurus(k, "haric", f"{ad} KDV hariç fiyatı", False), s.kurus(k, "dahil", f"{ad} KDV dâhil fiyatı", not a["dahil_goster"])
+        if a["dahil_goster"] and dahil < haric:
+            raise s.Hata(f"{ad}: KDV dâhil fiyat, KDV hariç fiyattan düşük olamaz.")
+        kalemler.append({"ad": ad, "haric": haric, "dahil": dahil})
+    if not kalemler:
+        raise s.Hata("En az bir ürün girin.")
+    imzacilar = imzaci_al(v, "imzacilar")
+    if not imzacilar or imzacilar[0]["rol"] != "mudur":
+        raise s.Hata("Kurula başkanlık eden müdürü seçin.")
+    return s.yaz(b, "fiyatkarar", v.get("id"), {**a, "kalemler": paket(kalemler), "imzacilar": paket(imzacilar)})
+
+
+KAYDET = {"fiyatkarar": fiyatkarar_kaydet, "kurul": kurul_kaydet, "gorevli": gorevli_kaydet, "satinalma": satinalma_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
 
 
 # ---------- Excel'e aktarma ----------
@@ -431,12 +482,18 @@ def atolye_anahtari(ad):
 
 
 class Aktarma:
-    def __init__(self, b):
+    def __init__(self, b, izin=None):
+        self.izin = izin  # eklenebilecek türler; None: hepsi
         self.b, self.eklenen, self.atlanan, self.uyarilar, self.taninmayan = b, {}, {}, [], []
         self.parca = {}  # programın kendi çıktısında birkaç sayfaya bölünmüş kayıtlar
 
     def ekle(self, tur, v, ayni=False, ad=""):
         """Kayıt formla aynı denetimden geçer; geçemeyen satır atlanır ve nedeni gösterilir."""
+        if self.izin is not None and tur not in self.izin:
+            m = f"{EXCEL_ADI.get(tur, EXCEL_ADI['atolye'])}: bu bölüme kayıt ekleme yetkiniz yok, satırları aktarılmadı."
+            if m not in self.uyarilar:
+                self.uyarilar.append(m)
+            return None
         if ayni:
             self.atlanan[tur] = self.atlanan.get(tur, 0) + 1
             return None
@@ -507,7 +564,7 @@ class Aktarma:
                 continue
             v = {"ad": ad, "sef": sf.yazi(r, sef), "yedek1": sf.yazi(r, y1), "yedek2": sf.yazi(r, y2), "notlar": sf.metin(r, notlar)}
             var = self.atolye_bul(ad)
-            if var and not (var["sef"] or var["yedek1"] or var["yedek2"]):  # önce fiyat listesi aktarılmış: görevliler tamamlanır
+            if var and not (var["sef"] or var["yedek1"] or var["yedek2"]) and (self.izin is None or "atolye" in self.izin):  # önce fiyat listesi aktarılmış: görevliler tamamlanır
                 s.yaz(self.b, "atolye", var["id"], {k: v[k] for k in ("sef", "yedek1", "yedek2")})
             else:
                 self.ekle("atolye", v, bool(var))
@@ -699,14 +756,14 @@ class Aktarma:
         self.taninmayan.append(ad)
 
 
-def aktar(icerik):
+def aktar(icerik, izin=None):
     """Dosyadaki tanınan bütün sayfaları ekler. Kayıtlı olanlara dokunmaz, önce yedek alır."""
     sayfalar = sayfalari_oku(icerik)
     s.yedekle(s.YEDEKLER / f"aktarma-oncesi-{datetime.now():%Y-%m-%d-%H%M%S-%f}.db")
     for eski in sorted(s.YEDEKLER.glob("aktarma-oncesi-*.db"))[:-20]:
         eski.unlink()
     with closing(s.baglan()) as b, b:
-        a = Aktarma(b)
+        a = Aktarma(b, izin)
         for ad, satirlar in sayfalar:
             a.sayfa(ad, satirlar)
         a.birlestir()

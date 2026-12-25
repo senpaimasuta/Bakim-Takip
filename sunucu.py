@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import guncelle
 import isyurdu
+import kullanici
 
 UYGULAMA = "bakim-onarim-takip"
 KAYNAK = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web"
@@ -83,6 +84,15 @@ KILIT = threading.RLock()
 
 class Hata(Exception):
     """Kullanıcıya olduğu gibi gösterilecek hata."""
+    kod = 400
+
+
+class GirisGerekli(Hata):
+    kod = 401
+
+
+class Yetkisiz(Hata):
+    kod = 403
 
 
 def baglan():
@@ -96,7 +106,7 @@ def hazirla():
     for k in (VERI, DOSYALAR, YEDEKLER):
         k.mkdir(parents=True, exist_ok=True)
     with closing(baglan()) as b, b:
-        b.executescript(SEMA + isyurdu.SEMA)
+        b.executescript(SEMA + isyurdu.SEMA + kullanici.SEMA)
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
@@ -598,7 +608,7 @@ class Istek(BaseHTTPRequestHandler):
             with KILIT:
                 isle()
         except Hata as e:
-            self.yanit({"hata": str(e)}, kod=400)
+            self.yanit({"hata": str(e)}, kod=e.kod)
         except (ConnectionError, TimeoutError):
             pass
         except Exception:
@@ -621,7 +631,7 @@ class Istek(BaseHTTPRequestHandler):
     def oku(self):
         u = urlparse(self.path)
         s = {k: d[0] for k, d in parse_qs(u.query).items()}
-        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/isyurdu.js": ("isyurdu.js", "text/javascript"), "/temin.js": ("temin.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
+        sabit = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/isyurdu.js": ("isyurdu.js", "text/javascript"), "/temin.js": ("temin.js", "text/javascript"), "/karar.js": ("karar.js", "text/javascript"), "/kullanici.js": ("kullanici.js", "text/javascript"), "/stil.css": ("stil.css", "text/css"),
                  "/logo.png": ("logo.png", "image/png"), "/bayrak.svg": ("bayrak.svg", "image/svg+xml")}
         if u.path in sabit:
             ad, tur = sabit[u.path]
@@ -630,18 +640,24 @@ class Istek(BaseHTTPRequestHandler):
             return self.yanit({"uygulama": UYGULAMA, "konum": str(VERI)})
         if u.path == "/api/surum":
             return self.yanit(guncelle.durum())
+        kisi = kullanici.kim(self, u.path == "/api/durum" and "yeni" in s)
         if u.path == "/api/durum":
-            return self.yanit(durum())
+            return self.yanit(kullanici.suz(durum(), kisi))
         if u.path == "/api/excel":
+            kisi.gerek("genel", kullanici.GOR)
             return self.indir(excel(s.get("yil", ""), s.get("is", ""), s.get("firma", "")), f"Bakım Onarım Raporu {date.today():%d.%m.%Y}.xlsx",
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if u.path == "/api/liste":
+            if s.get("tur") in isyurdu.EXCEL_ADI:
+                kisi.gerek(kullanici.TUR_BOLUM[s["tur"]], kullanici.GOR)
             govde = isyurdu.excel(s.get("tur", ""))
             return self.indir(govde, f"{isyurdu.EXCEL_ADI[s['tur']]} {date.today():%d.%m.%Y}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if u.path == "/api/yedek":
+            kisi.yonetici_gerek()
             return self.indir(tam_yedek(), f"İşyurdu Satın Alma Yedek {datetime.now():%Y-%m-%d %H%M}.zip", "application/zip")
         m = re.fullmatch(r"/dosya/(\d+)", u.path)
         if m:
+            kisi.gerek("genel", kullanici.GOR)
             with closing(baglan()) as b:
                 d = tek(b, "dosya", int(m[1]))
             yol = DOSYALAR / d["saklanan"]
@@ -656,30 +672,43 @@ class Istek(BaseHTTPRequestHandler):
             raise Hata("Dosya 50 MB'den büyük olamaz.")
         if u.path == "/api/ses":
             Istek.son_ses, Istek.kapanis = time.time(), None
+            if self.govde:  # giriş yapılmış sayfadan gelen ses; yeni açılan pencere henüz boş gönderir
+                kullanici.pencere(self, False)
             return self.yanit({})
         if u.path == "/api/kapandi":
             Istek.kapanis = time.time()
+            kullanici.pencere(self, True)
             return self.yanit({})
+        if u.path in kullanici.ISLEM:
+            yanit, baslik = kullanici.ISLEM[u.path](self, json.loads(self.govde or b"{}"))
+            return self.yanit(yanit, ek=baslik)
+        kisi = kullanici.kim(self)
         if u.path == "/api/guncelle":
+            kisi.yonetici_gerek()
             if not getattr(sys, "frozen", False):
                 raise Hata("Güncelleme yalnız kurulu programda çalışır.")
             if not guncelle.baslat(lambda: yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db"), Istek.kapat):
                 raise Hata("Yeni sürüm bulunamadı.")
             return self.yanit({})
         if u.path == "/api/dosya":
+            kisi.gerek("genel", kullanici.DUZENLE)
             s = {k: d[0] for k, d in parse_qs(u.query).items()}
             return self.yanit({"id": dosya_ekle(s.get("tur"), int(s.get("id", "0")), s.get("ad", ""), self.govde)})
         if u.path == "/api/aktar":
-            return self.yanit(isyurdu.aktar(self.govde))
+            return self.yanit(isyurdu.aktar(self.govde, {t for t, b in kullanici.TUR_BOLUM.items() if kisi.duzey(b) >= kullanici.DUZENLE}))
         if u.path == "/api/teminaktar":
+            kisi.gerek("temin", kullanici.DUZENLE)
             return self.yanit(isyurdu.temin_aktar(self.govde))
         v = json.loads(self.govde or b"{}")
         if u.path == "/api/sil":
+            if v.get("tur") in kullanici.TUR_BOLUM:
+                kisi.gerek(kullanici.TUR_BOLUM[v["tur"]], kullanici.SIL)
             return self.yanit({"silinen": sil(v)})
         ad = u.path.removeprefix("/api/")
         kaydet = KAYDET.get(ad) or isyurdu.KAYDET.get(ad)
         if not kaydet:
             return self.yanit({"hata": "Sayfa bulunamadı"}, kod=404)
+        kisi.gerek(kullanici.TUR_BOLUM[ad], kullanici.DUZENLE)
         with closing(baglan()) as b:
             with b:
                 kid = kaydet(b, v)
@@ -688,6 +717,7 @@ class Istek(BaseHTTPRequestHandler):
 
 class Sunucu(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # varsayılan 5; tarayıcı dosyaları aynı anda isteyince bağlantı reddedilebiliyordu
     allow_reuse_address = False  # Windows'ta ikinci kopyanın aynı kapıyı almasını önler
 
 

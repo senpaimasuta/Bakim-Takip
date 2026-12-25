@@ -19,9 +19,16 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.21"
+SURUM = "1.24"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.24", "2026-12-25", ["Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",
+                            "Yönetici istediği zaman personel ekler; her bölüm için göremez, görür, düzenler ya da siler diye yetki seçer.",
+                            "Yönetici hesabı oluşturulmadıkça program eskisi gibi şifresiz açılır."]),
+    ("1.23", "2026-12-25", ["Aktif İhaleler'de seçilen ihaleler, panoya asılan ihale takip çizelgesi biçiminde yazdırılabilir."]),
+    ("1.22", "2026-12-25", ["Fiyat Kararları bölümü eklendi: sol menüde bütün atölyeler alt başlık olarak açılır, yönetim kurulu kararı atölyenin örnek metniyle hazır gelir.",
+                            "Karar no, karar tarihi ve geçerlilik tarihi elle girilir; ürünler atölyenin fiyat listesinden gelir ve değiştirilebilir.",
+                            "Karar imzacıları kayıtlardan kendiliğinden seçilir, istenirse değiştirilir."]),
     ("1.21", "2026-12-25", ["Ana menünün altındaki ad yazısı kaldırıldı."]),
     ("1.20", "2026-12-25", ["Doğrudan teminde yaklaşık maliyet, piyasa tutanağı, onay belgesi ve muayene kabulün tarihi kendi ekranından girilir; dosya açılırken sorulmaz."]),
     ("1.19", "2026-12-25", ["Doğrudan teminde ihale yetkilisi, unvanı Kurum Müdürü olan personel olarak kendiliğinden gelir, değiştirilebilir.",

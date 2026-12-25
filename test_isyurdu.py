@@ -109,6 +109,33 @@ class Isyurdu(unittest.TestCase):
         self.tamam("/api/sil", {"tur": "temin", "idler": [i]})
         self.tamam("/api/sil", {"tur": "gorevli", "idler": [p[0]]})
 
+    def test_fiyat_karari(self):
+        a = self.tamam("/api/atolye", {"ad": "Karar Denemesi Atölyesi"})["id"]
+        kisi = lambda rol, ad, **k: {"rol": rol, "ad": ad, "unvan": "Memur", **k}
+        v = {"atolye_id": a, "karar_tarihi": "2030-01-27", "karar_no": "2030/015", "gecerlilik": "2030-02-01", "gundem": "konu", "metin": "karar", "kdv": 10, "dahil_goster": True,
+             "kalemler": [{"ad": "ÇAY", "haric": 909, "dahil": 1000}], "imzacilar": [kisi("sef", "Şef Kişi"), kisi("mudur", "Müdür Kişi"), kisi("mudur2", "İkinci Kişi", izinli=True)]}
+        i = self.tamam("/api/fiyatkarar", v)["id"]
+        k = self.bul("fiyatkarar", i)
+        self.assertEqual((k["atolye"], k["karar_no"], k["kalemler"]), ("Karar Denemesi Atölyesi", "15", v["kalemler"]))
+        self.assertEqual([(x["rol"], x["izinli"]) for x in k["imzacilar"]], [("mudur", False), ("mudur2", True), ("sef", False)])
+        for yazilan, saklanan in (("7", "7"), ("2029/7", "2029/7"), ("", "")):
+            self.tamam("/api/fiyatkarar", {**v, "id": i, "karar_no": yazilan})
+            self.assertEqual(self.bul("fiyatkarar", i)["karar_no"], saklanan)
+        for degisen, hata in (({"karar_tarihi": ""}, "Karar tarihi"), ({"gecerlilik": "2030-02-31"}, "Geçerlilik tarihi"), ({"metin": " "}, "Karar metni"), ({"kdv": "10"}, "KDV oranı"), ({"kalemler": []}, "En az bir ürün"),
+                              ({"kalemler": [{"ad": "ÇAY", "haric": 0, "dahil": 5}]}, "girilmelidir"), ({"kalemler": [{"ad": "ÇAY", "haric": 9, "dahil": 5}]}, "düşük olamaz"), ({"imzacilar": [kisi("sef", "A")]}, "müdürü seçin"),
+                              ({"imzacilar": [kisi("mudur", "Ali"), kisi("sef", "ALİ")]}, "iki yerde"), ({"imzacilar": [kisi("x", "Ali")]}, "okunamadı"), ({"atolye_id": 99999}, "Kayıt bulunamadı")):
+            self.red("/api/fiyatkarar", {**v, **degisen}, hata)
+        self.tamam("/api/fiyatkarar", {**v, "id": i, "dahil_goster": False, "kalemler": [{"ad": "REÇEL", "haric": 19544, "dahil": 0}]})
+        self.tamam("/api/kurul", {"uyeler": [kisi("mudur", "Bir"), kisi("ambar", "İki")]})
+        self.red("/api/kurul", {"uyeler": [kisi("mudur", "Bir"), kisi("ambar", "BİR")]}, "iki yerde")
+        self.assertEqual([(x["rol"], x["ad"]) for x in self.liste("kurul")], [("mudur", "Bir"), ("ambar", "İki")])
+        self.tamam("/api/kurul", {"uyeler": []})
+        self.tamam("/api/sil", {"tur": "atolye", "idler": [a]})  # atölye silinse de karar durur ve düzenlenir
+        k = self.bul("fiyatkarar", i)
+        self.assertEqual((k["atolye_id"], k["atolye"]), (None, "Karar Denemesi Atölyesi"))
+        self.tamam("/api/fiyatkarar", {**k, "karar_no": "8"})
+        self.tamam("/api/sil", {"tur": "fiyatkarar", "idler": [i]})
+
     def test_dogrudan_temin_eski_sayfa(self):
         dosya = lambda **m: {"id": "k1", "items": [{"ad": "KÖMÜR", "mik": 4000, "br": "KG", "f": [56.25, 57.5, 57], "g": [None, 55.1, None]}], "firms": ["A", "B", "C"], "s": {"talep": "p0", "mudur": "p1", "alim0": ""},
                              "m": {"yer": "TABLDOT", "no": "", "tertip": "03", "t1": "2030-02-09", "son": "", "t2": "2030-02-10", "t3": "", **m}}
@@ -149,6 +176,11 @@ class Isyurdu(unittest.TestCase):
         k = self.bul("notlar", i)
         self.assertEqual((k["tarih"], k["saat"], k["yapildi"]), ("", "", 0))
         self.assertEqual(self.tamam("/api/sil", {"tur": "notlar", "idler": [i]})["silinen"], 1)
+
+    def test_ihale_ciktisi(self):
+        js = self.iste("/isyurdu.js")[1].decode()
+        for m in ("Seçilenlerin Çıktısını Al", "ihalecikti(idler", "function ihalePano", "Tahsil Edilmedi."):
+            self.assertIn(m, js)
 
     def test_ihale_tamamlanma(self):
         t = lambda *a: [{"ad": f"T{n}", "tarih": "2030-03-01", "alindi": x} for n, x in enumerate(a)]
