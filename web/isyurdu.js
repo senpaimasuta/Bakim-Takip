@@ -7,6 +7,7 @@ const BOLUM = [
   { h: "maliyetler", alt: ["maliyet"], simge: "para", ad: "Maliyetler", not: "Ürün maliyet hesapları ve imzalı çıktısı", sayi: () => `${V.maliyet.length} maliyet hesabı` },
   { h: "ihaleler", alt: ["ihale"], simge: "kasa", ad: "İhaleler & Alımlar", not: "İhaleler, sözleşme tutarları ve mal teslimi", sayi: () => { const n = V.ihale.filter(i => i.tamamlandi).length; return `${V.ihale.length - n} aktif${n ? `, ${n} tamamlanan` : ""} ihale`; },
     uyari: () => { const n = V.ihale.filter(i => !i.tamamlandi && i.teslimler.some(t => !t.alindi && t.tarih < V.bugun)).length; return n && `${n} ihalede teslim tarihi geçti`; } },
+  { h: "temin", alt: ["temindosya"], simge: "evrak", ad: "Doğrudan Temin", not: "Lüzumdan muayene kabule kadar yedi evrak", sayi: () => `${V.temin.length} dosya` },
   { h: "rehber", alt: [], simge: "telefon", ad: "Telefon Rehberi", not: "Firma, personel ve kurum telefonları", sayi: () => `${V.rehber.length} kayıt` },
   { h: "notlar", alt: [], simge: "not", ad: "Notlar & Ajanda", not: "Yapılacak işler, takvim ve notlarınız", sayi: () => { const n = V.notlar.filter(k => !k.tarih).length; return `${V.notlar.filter(k => k.tarih && !k.yapildi).length} bekleyen iş, ${n} not`; },
     uyari: () => { const l = V.notlar.filter(sirada), g = l.filter(k => k.tarih < V.bugun).length; return [l.length - g && `Bugün ${l.length - g} iş`, g && `${g} geciken iş`].filter(Boolean).join(", "); },
@@ -14,10 +15,11 @@ const BOLUM = [
   { h: "genel", alt: ["is", "firmalar", "firma", "sozlesmeler", "sozlesme", "bakimlar", "odemeler", "arsiv", "raporlar"], simge: "sozlesme", ad: "Sözleşmeler", not: "Bakım ve onarım sözleşmeleri, aylık bakımlar, firmalar ve ödemeler", sayi: () => `${V.sozlesme.filter(s => !arsivde(s)).length} aktif sözleşme`,
     uyari: () => { const n = uyarilar().filter(x => x.sira === 0).length; return n && `${n} geciken bakım`; } },
 ];
-const anaMenu = () => ({ b: "Ana Menü", a: "Çalışmak istediğiniz bölümü seçin", h: `<div class="uclu">${BOLUM.map(m => { const u = m.uyari?.(); return `<a class="kart ana-kart" href="#/${m.h}"><div><i>${ik(m.simge)}</i>${ik("ok")}</div><h2>${m.ad}</h2><p>${m.not}</p><small><b>${m.sayi()}</b>${u ? `<span class="sari-yazi">${u}</span>` : ""}</small></a>`; }).join("")}</div><p class="ana-ad ekran"><span>EMRE GEZER</span></p>` });
+const anaMenu = () => ({ b: "Ana Menü", a: "Çalışmak istediğiniz bölümü seçin", h: `<div class="dortlu">${BOLUM.map(m => { const u = m.uyari?.(); return `<a class="kart ana-kart" href="#/${m.h}"><div><i>${ik(m.simge)}</i>${ik("ok")}</div><h2>${m.ad}</h2><p>${m.not}</p><small><b>${m.sayi()}</b>${u ? `<span class="sari-yazi">${u}</span>` : ""}</small></a>`; }).join("")}</div><p class="ana-ad ekran"><span>EMRE GEZER</span></p>` });
 const sirada = k => k.tarih && !k.yapildi && k.tarih <= V.bugun;   // günü gelmiş ama yapılmamış iş
 const EK_SIL = {                    // silme onayında görünen ad
   rehber: k => k.ad, atolye: k => k.ad, urun: k => k.ad, maliyet: k => `${k.yil} ${k.ad}`, ihale: k => k.kisim || k.ad, notlar: k => k.baslik || k.metin.slice(0, 60),
+  gorevli: k => k.ad, temin: k => [k.no, k.yer].filter(Boolean).join(" "),
 };
 const KURUM_ADI = "Sinop E Tipi Kapalı ve Açık Ceza İnfaz Kurumu İşyurdu Müdürlüğü";
 const bulK = (tur, id) => V[tur].find(k => k.id === +id);
@@ -29,7 +31,7 @@ const ciktiBas = (baslik, alt) => `<header><img src="/logo.png" alt="İşyurtlar
 const bosAktar = (ad, h) => `Henüz ${ad} yok. Elle ekleyebilir ya da <a href="#/${h}/excel">Excel'den alabilirsiniz</a>.`;
 
 // ---------- arama ----------
-const ekAra = { rehber: "", ihale: "", notlar: "" };
+const ekAra = { rehber: "", ihale: "", notlar: "", temin: "" };
 let rehberGrup = "", ihaleTamam = false, notSekme = "ajanda";   // son ikisi açık olan alt sekme
 const aramaTemizle = () => { for (const k in ekAra) ekAra[k] = ""; rehberGrup = ""; };
 const araKutu = (tur, ipucu, ek = "") => `<section class="kart"><div class="suzgec"><div class="alan" style="flex:1 1 320px"><label for="ara-${tur}">Ara</label><input id="ara-${tur}" type="search" data-ekara="${tur}" value="${e(ekAra[tur])}" placeholder="${ipucu}" autocomplete="off"></div>${ek}</div></section><div id="ek-sonuc">${EK_SONUC[tur]()}</div>`;
@@ -212,16 +214,16 @@ document.addEventListener("click", ev => {
 });
 
 // ---------- formlar ----------
-/** Satır eklenip silinebilen alan. sutunlar: [alan, başlık, genişlik, tür ("para", "sayi", "date", "kutu" ya da boş)] */
+/** Satır eklenip silinebilen alan. sutunlar: [alan, başlık, genişlik, tür ("para", "sayi", "date", "kutu", "gizli" ya da boş)] */
 const SATIR = {};
 function satirKutu(ad, etiket, sutunlar, satirlar) {
   SATIR[ad] = sutunlar;
-  return `<div class="bolum"><span class="etiket">${etiket}</span><div class="satirlar" data-satirlar="${ad}" style="--sutun:${sutunlar.map(s => s[2]).join(" ")} 30px"><div class="satir-bas">${sutunlar.map(s => `<span>${s[1]}</span>`).join("")}</div>${(satirlar.length ? satirlar : [{}]).map(x => satirYaz(ad, x)).join("")}</div>
+  return `<div class="bolum"><span class="etiket">${etiket}</span><div class="satirlar" data-satirlar="${ad}" style="--sutun:${sutunlar.map(s => s[2]).join(" ")} 30px"><div class="satir-bas">${sutunlar.filter(s => s[3] !== "gizli").map(s => `<span>${s[1]}</span>`).join("")}</div>${(satirlar.length ? satirlar : [{}]).map(x => satirYaz(ad, x)).join("")}</div>
     <div class="arac"><button type="button" class="ufak" data-satir-ekle="${ad}">${ik("arti")}Satır ekle</button><b class="kucuk" data-toplam="${ad}"></b></div></div>`;
 }
-const satirYaz = (ad, x) => `<div class="satir">${SATIR[ad].map(([a, baslik, , tur]) => { const d = x[a]; return `<input data-s="${a}" aria-label="${baslik}" autocomplete="off" ${tur === "kutu" ? `type="checkbox" ${d ? "checked" : ""}` : `type="${tur === "date" ? "date" : "text"}" value="${e(d === undefined ? "" : tur === "para" ? para(d) : tur === "sayi" ? d.toLocaleString("tr-TR") : d)}" ${tur === "para" || tur === "sayi" ? 'inputmode="decimal" class="mono"' : ""}`}>`; }).join("")}<button type="button" class="simge k" data-satir-sil title="Satırı sil" aria-label="Satırı sil">${ik("cop")}</button></div>`;
+const satirYaz = (ad, x) => `<div class="satir">${SATIR[ad].map(([a, baslik, , tur]) => { const d = x[a]; return `<input data-s="${a}" aria-label="${baslik}" autocomplete="off" ${tur === "kutu" ? `type="checkbox" ${d ? "checked" : ""}` : `type="${tur === "date" ? "date" : tur === "gizli" ? "hidden" : "text"}" value="${e(d === undefined ? "" : tur === "para" ? para(d) : tur === "sayi" ? d.toLocaleString("tr-TR") : d)}" ${tur === "para" || tur === "sayi" ? 'inputmode="decimal" class="mono"' : ""}`}>`; }).join("")}<button type="button" class="simge k" data-satir-sil title="Satırı sil" aria-label="Satırı sil">${ik("cop")}</button></div>`;
 function satirOku(f, ad, sessiz) {
-  return $$(`[data-satirlar="${ad}"] .satir`, f).filter(r => $$("input:not([type=checkbox])", r).some(i => i.value.trim())).map(r => Object.fromEntries(SATIR[ad].map(([a, baslik, , tur]) => {
+  return $$(`[data-satirlar="${ad}"] .satir`, f).filter(r => $$("input:not([type=checkbox], [type=hidden])", r).some(i => i.value.trim())).map(r => Object.fromEntries(SATIR[ad].map(([a, baslik, , tur]) => {
     const i = $(`[data-s="${a}"]`, r), k = tur === "para" || tur === "sayi" ? kurusOku(i.value) : 0;
     if (k === null && !sessiz) { i.focus(); throw new Error(`${baslik} anlaşılamadı: ${i.value}`); }
     return [a, tur === "kutu" ? i.checked : tur === "para" ? k || 0 : tur === "sayi" ? (k || 0) / 100 : i.value];
@@ -319,7 +321,7 @@ document.addEventListener("click", async ev => {
     if (d.ek) { const [tur, ...a] = d.ek.split("|"); await EK_FORM[tur](...a); }
     else if (d.satirEkle) { const k = $(`[data-satirlar="${d.satirEkle}"]`); k.insertAdjacentHTML("beforeend", satirYaz(d.satirEkle, {})); $("input", k.lastElementChild).focus(); }
     else if ("satirSil" in d) {
-      const f = ev.target.closest("form"), r = ev.target.closest(".satir"), dolu = $$("input:not([type=checkbox])", r).filter(i => i.value.trim()).map(i => i.type === "date" ? tarih(i.value) : i.value.trim());
+      const f = ev.target.closest("form"), r = ev.target.closest(".satir"), dolu = $$("input:not([type=checkbox], [type=hidden])", r).filter(i => i.value.trim()).map(i => i.type === "date" ? tarih(i.value) : i.value.trim());
       if (dolu.length && !await onayla("Satır silinsin mi?", `<p>${e(dolu.join(", "))}</p>`, "Satırı sil")) return;
       r.remove(); f.dispatchEvent(new Event("input"));
     }

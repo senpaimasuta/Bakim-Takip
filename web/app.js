@@ -4,12 +4,14 @@ const $$ = (s, k = document) => [...k.querySelectorAll(s)];
 let ISLER = {};                     // bakım kalemleri: anahtar -> ad (kullanıcı ekler, ekrana e() ile yazılır)
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const DURUM = { yapildi: "Yapıldı", gecikti: "Gecikti", bu_ay: "Bu ay bekliyor", gelecek: "Bekliyor" };
-const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme", rehber: "rehber kaydı", atolye: "atölye", urun: "ürün", maliyet: "maliyet", ihale: "ihale", notlar: "not" };
+const TUR_ADI = { kalem: "bakım kalemi", firma: "firma", sozlesme: "sözleşme", bakim: "bakım kaydı", odeme: "ödeme", rehber: "rehber kaydı", atolye: "atölye", urun: "ürün", maliyet: "maliyet", ihale: "ihale", notlar: "not", gorevli: "personel", temin: "doğrudan temin dosyası" };
 
 let V = null;                       // sunucudaki bütün kayıtlar
 let secim = { tur: "", idler: new Set() };
 // Simgeler: Lucide (ISC lisansı), https://lucide.dev
 const SIMGE = {
+  evrak: "<rect width='8' height='4' x='8' y='2' rx='1' ry='1'/><path d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/><path d='M12 11h4'/><path d='M12 16h4'/><path d='M8 11h.01'/><path d='M8 16h.01'/>",
+  kisi: "<path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>",
   ev: "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/><path d='M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
   sol: "<path d='m12 19-7-7 7-7'/><path d='M19 12H5'/>",
   kasa: "<path d='M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z'/><path d='M12 22V12'/><path d='m3.3 7 8.7 5 8.7-5'/>",
@@ -332,7 +334,7 @@ const yedek = () => ({ b: "Yedekleme", a: "Kayıtların ve belgelerin yedeği", 
   <section class="kart"><h2>Yedekten dönmek</h2><p style="max-width:70ch">Programı kapatın, bir iki dakika bekleyin ve zip dosyasının içindekileri programın yanındaki <strong>Veri</strong> klasörüne çıkarın. Yedekten sonra girilen kayıtlar kaybolur.</p></section>
   <section class="kart"><h2>Kayıtların yeri</h2><p style="overflow-wrap:anywhere">${e(V.konum)}</p></section>` });
 const yok = ad => ({ b: `${ad} bulunamadı`, a: "", h: `<section class="kart bos"><p>${ad} bulunamadı. Silinmiş olabilir.</p><a href="#/">Ana menüye dön</a></section>` });
-const tumYillar = () => [...new Set([V.bugun.slice(0, 4), ...V.sozlesme.flatMap(s => s.aylar.map(a => a.ay.slice(0, 4))), ...V.odeme.map(o => o.tarih.slice(0, 4)), ...V.ihale.map(i => i.tarih.slice(0, 4)), ...V.maliyet.map(m => String(m.yil))])].sort().reverse();
+const tumYillar = () => [...new Set([V.bugun.slice(0, 4), ...V.sozlesme.flatMap(s => s.aylar.map(a => a.ay.slice(0, 4))), ...V.odeme.map(o => o.tarih.slice(0, 4)), ...V.ihale.map(i => i.tarih.slice(0, 4)), ...V.maliyet.map(m => String(m.yil)), ...V.temin.map(t => t.t1.slice(0, 4))])].sort().reverse();
 
 let menuAcik = {};                  // elle açılıp kapatılan menü başlıkları; sayfa değişince menü o sayfaya göre açılır
 function ciz() {
@@ -649,7 +651,7 @@ $("#menu").addEventListener("click", ev => {
 });
 addEventListener("hashchange", () => {
   // Listeden bir kaydı açıp Geri ile dönünce arama durur, başka sekmeye geçince silinir
-  if (location.hash !== aramaYeri && !["ihale", "sozlesme"].includes(location.hash.split("/")[1])) { ara = { metin: "", is: "" }; aramaTemizle(); aramaYeri = location.hash; }
+  if (location.hash !== aramaYeri && !["ihale", "sozlesme", "temindosya"].includes(location.hash.split("/")[1])) { ara = { metin: "", is: "" }; aramaTemizle(); aramaYeri = location.hash; }
   menuAcik = {}; derinlik = history.state?.d ?? derinlik + 1; history.replaceState({ d: derinlik }, ""); secim.idler.clear(); ciz(); scrollTo(0, 0); });
 
 // ---------- güncelleme ----------
