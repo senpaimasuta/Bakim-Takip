@@ -1,9 +1,12 @@
 """İşyurdu bölümlerinin testleri. Bütün ad ve numaralar uydurmadır."""
 import io
+import sqlite3
 import unittest
 from datetime import datetime
 
 import test_sunucu as t  # geçici Veri klasörünü kurar
+import guncelle
+import isyurdu
 import sunucu
 from openpyxl import Workbook, load_workbook
 
@@ -60,6 +63,49 @@ class Isyurdu(unittest.TestCase):
         k = load_workbook(io.BytesIO(self.iste("/api/liste?tur=ihale")[1]))["Kalemler"]
         self.assertEqual([[h.value for h in r][3:] for r in k.iter_rows(min_row=2) if r[0].value == "2030/1"], [["İp", 2.5, 1, 2.5]])
 
+    def test_notlar(self):
+        self.red("/api/notlar", {"baslik": " "}, "Not boş")
+        self.red("/api/notlar", {"metin": "x", "tarih": "2030-02-01"}, "Başlık")
+        n = self.tamam("/api/notlar", {"metin": "başlıksız not"})["id"]
+        self.assertEqual(self.bul("notlar", n)["tarih"], "")
+        self.tamam("/api/sil", {"tur": "notlar", "idler": [n]})
+        self.red("/api/notlar", {"baslik": "A", "tarih": "2030-02-31"}, "geçerli bir tarih değil")
+        self.red("/api/notlar", {"baslik": "A", "tarih": "2030-02-01", "saat": "25:00"}, "Saat")
+        i = self.tamam("/api/notlar", {"baslik": "Teslim", "tarih": "2030-02-01", "saat": "09:30", "metin": "bir\niki"})["id"]
+        self.tamam("/api/notlar", {**self.bul("notlar", i), "yapildi": True})
+        self.tamam("/api/notlar", {"id": i, "baslik": "Teslim 2", "tarih": "2030-02-02"})  # form yapıldı bilgisini göndermez, kalır
+        k = self.bul("notlar", i)
+        self.assertEqual((k["baslik"], k["tarih"], k["saat"], k["yapildi"]), ("Teslim 2", "2030-02-02", "", 1))
+        self.tamam("/api/notlar", {"id": i, "baslik": "Not", "saat": "10:00"})  # tarih silinince normal nota döner
+        k = self.bul("notlar", i)
+        self.assertEqual((k["tarih"], k["saat"], k["yapildi"]), ("", "", 0))
+        self.assertEqual(self.tamam("/api/sil", {"tur": "notlar", "idler": [i]})["silinen"], 1)
+
+    def test_ihale_tamamlanma(self):
+        t = lambda *a: [{"ad": f"T{n}", "tarih": "2030-03-01", "alindi": x} for n, x in enumerate(a)]
+        h = {"ad": "Tamam denemesi", "tarih": "2030-01-05", "teslimler": t(True, False)}
+        i = self.tamam("/api/ihale", h)["id"]
+        durum = lambda: self.bul("ihale", i)["tamamlandi"]
+        kaydet = lambda **k: self.tamam("/api/ihale", {**self.bul("ihale", i), **k})
+        self.assertEqual(durum(), 0)
+        kaydet(teslimler=t(True, True)); self.assertEqual(durum(), 1)      # son teslim alındı
+        kaydet(teslimler=t(True, False)); self.assertEqual(durum(), 0)     # teslim geri alındı
+        kaydet(tamamlandi=True); self.assertEqual(durum(), 1)              # elle taşındı
+        self.tamam("/api/ihale", {**h, "id": i}); self.assertEqual(durum(), 1)  # form durumu göndermez, kalır
+        self.tamam("/api/sil", {"tur": "ihale", "idler": [i]})
+        eski = sqlite3.connect(":memory:")
+        eski.row_factory = sqlite3.Row
+        eski.execute("CREATE TABLE ihale (id INTEGER PRIMARY KEY, teslimler TEXT)")
+        eski.executemany("INSERT INTO ihale (teslimler) VALUES (?)", [("[]",), ('[{"alindi": true}]',), ('[{"alindi": true}, {"alindi": false}]',)])
+        isyurdu.tamamlandi_alani_ekle(eski)
+        self.assertEqual([r["tamamlandi"] for r in eski.execute("SELECT * FROM ihale ORDER BY id")], [0, 1, 0])
+        eski.close()
+
+    def test_surum_notlari(self):
+        self.assertEqual(guncelle.NOTLAR[0][0], guncelle.SURUM)
+        self.assertEqual(self.liste("surumler")[0][0], guncelle.SURUM)
+        self.assertTrue(guncelle.YENILIKLER and all(len(m) <= 200 for m in guncelle.YENILIKLER))
+
     def test_excelden_aktar(self):
         g = datetime(2029, 1, 6)
         dosya = kitap(
@@ -105,6 +151,7 @@ class Isyurdu(unittest.TestCase):
         self.assertEqual((v["eklenen"], v["atlanan"]), ({}, {"rehber": 4, "atolye": 1, "urun": 3, "maliyet": 1, "ihale": 2}))
         self.assertGreaterEqual(len(list(sunucu.YEDEKLER.glob("aktarma-oncesi-*.db"))), 2)
         turler = ("rehber", "atolye", "maliyet", "ihale")
+        self.tamam("/api/ihale", {**a, "tamamlandi": True})  # elle tamamlanan ihale Excel'le taşınınca da tamamlanmış kalır
         self.tamam("/api/rehber", {"grup": "kurum", "ad": "Notlu", "kurum": "K", "notlar": "bir\niki"})
         cikti = [self.iste("/api/liste?tur=" + x)[1] for x in turler]
         sade = lambda d: {x: sorted((str({a: b for a, b in k.items() if a not in ("id", "atolye_id")}) for k in d[x])) for x in (*turler, "urun")}

@@ -19,13 +19,29 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.14"
-YENILIKLER = ["Program ekranı kaplayarak açılır, ana menünün altında ad yazar.",
-              "Excel'den Al düzeltildi: seçilen dosya artık kaybolmuyor.",
-              "Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir.",
-              "Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
-              "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
-              "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.", "Her sayfada önceki sayfaya dönüş düğmesi var."]
+SURUM = "1.16"
+# Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
+NOTLAR = [
+    ("1.16", "2026-12-25", ["Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",
+                            "Ajandadaki bir kayıt, satırındaki düğmeyle Notlar'a taşınabilir."]),
+    ("1.15", "2026-12-25", ["Notlar ve Ajanda bölümü eklendi: tarih verilen işler ajandada ve takvimde, tarihsiz olanlar notlarda durur.",
+                            "İhaleler ikiye ayrıldı: Aktif İhaleler ve Alımı Tamamlananlar. Bütün teslimler alınınca ihale kendiliğinden taşınır.",
+                            "Güncelleme Notları sayfası eklendi.",
+                            "Başka sekmeye geçince arama kutusu temizlenir.",
+                            "Formlarda dolu bir satır silinirken de onay sorulur."]),
+    ("1.14", "2026-12-24", ["Program ekranı kaplayarak açılır, ana menünün altında ad yazar."]),
+    ("1.13", "2026-12-24", ["Excel'den Al düzeltildi: seçilen dosya artık kaybolmuyor."]),
+    ("1.12", "2026-12-24", ["Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir."]),
+    ("1.9", "2026-12-24", ["Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır."]),
+    ("1.8", "2026-12-24", ["Sol menüdeki açılır başlıklar tıklayınca kapanır."]),
+    ("1.7", "2026-12-24", ["Eklenen sözleşmeler sol menüde Sözleşmeler ve Evraklar'ın altında açılır."]),
+    ("1.5", "2026-12-24", ["Program İşyurdu Satın Alma düzenine geçti: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır.",
+                           "Her sayfada önceki sayfaya dönüş düğmesi var."]),
+    ("1.4", "2026-12-24", ["Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi."]),
+    ("1.3", "2026-12-24", ["Karar pulu ve sözleşme harcı sözleşme formunda girilir."]),
+    ("1.2", "2026-12-24", ["Yeni sürümler programın içindeki Güncelle düğmesiyle kurulur."]),
+]
+YENILIKLER = [m for n in NOTLAR for m in n[2]][:10]  # güncelleme penceresinde görünür; bilgi_al en çok 10 satır, 200 harf okur
 KAYNAK = os.environ.get("BAKIM_GUNCELLEME") or "https://raw.githubusercontent.com/senpaimasuta/Bakim-Takip/main/"  # değişken yalnız testte
 EXE = "Bakim-Takip-Kurulum.exe"  # depodaki ad; eski sürümler de bunu arar, değiştirilmemeli
 GECICI = Path(tempfile.gettempdir()) / "bakim-takip-guncelleme"

@@ -1,4 +1,4 @@
-"""İşyurdu bölümleri: telefon rehberi, atölyeler ve fiyatlar, maliyetler, ihaleler.
+"""İşyurdu bölümleri: telefon rehberi, atölyeler ve fiyatlar, maliyetler, ihaleler, notlar ve ajanda.
 
 Excel'den aktarma da buradadır. Kişi ve firma bilgisi koda yazılmaz; hepsi kullanıcının dosyasından okunur.
 """
@@ -29,9 +29,13 @@ CREATE TABLE IF NOT EXISTS ihale (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, ikn TEXT NOT NULL DEFAULT '', kisim TEXT NOT NULL DEFAULT '', tarih TEXT NOT NULL,
   yaklasik INTEGER NOT NULL DEFAULT 0, firma TEXT NOT NULL DEFAULT '', vkn TEXT NOT NULL DEFAULT '', tckn TEXT NOT NULL DEFAULT '',
   telefon TEXT NOT NULL DEFAULT '', sozlesme_tarihi TEXT NOT NULL DEFAULT '', pul_harc INTEGER NOT NULL DEFAULT 0,
-  kalemler TEXT NOT NULL DEFAULT '[]', teslimler TEXT NOT NULL DEFAULT '[]', notlar TEXT NOT NULL DEFAULT '');
+  kalemler TEXT NOT NULL DEFAULT '[]', teslimler TEXT NOT NULL DEFAULT '[]', notlar TEXT NOT NULL DEFAULT '',
+  tamamlandi INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS notlar (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, baslik TEXT NOT NULL, metin TEXT NOT NULL DEFAULT '', tarih TEXT NOT NULL DEFAULT '', saat TEXT NOT NULL DEFAULT '',
+  yapildi INTEGER NOT NULL DEFAULT 0, degisti TEXT NOT NULL);
 """
-TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id"}
+TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id", "notlar": "tarih, saat, id"}
 JSON_ALAN = {"maliyet": ("kalemler", "imzalar"), "ihale": ("kalemler", "teslimler")}
 GRUP = {"firma": "Firma", "personel": "Personel", "kurum": "Kurum"}
 
@@ -119,6 +123,18 @@ def maliyet_kaydet(b, v):
                                              "kalemler": paket(kalemler), "imzalar": paket(imzalar), "notlar": s.metin(v, "notlar", "Notlar", en_cok=4000)})
 
 
+def hepsi_alindi(teslimler):
+    return bool(teslimler) and all(t["alindi"] for t in teslimler)
+
+
+def tamamlandi_alani_ekle(b):
+    """1.15'ten önceki ihale tablosu: bütün teslimleri alınmış ihaleler tamamlanmış sayılır."""
+    b.execute("ALTER TABLE ihale ADD COLUMN tamamlandi INTEGER NOT NULL DEFAULT 0")
+    for i in b.execute("SELECT id, teslimler FROM ihale").fetchall():
+        if hepsi_alindi(json.loads(i["teslimler"])):
+            b.execute("UPDATE ihale SET tamamlandi = 1 WHERE id = ?", (i["id"],))
+
+
 def ihale_kaydet(b, v):
     a = {"ad": s.metin(v, "ad", "Alımın adı", True), "ikn": s.metin(v, "ikn", "İhale kayıt no", en_cok=60), "kisim": s.metin(v, "kisim", "Kısım"),
          "tarih": s.tarih_al(v, "tarih", "İhale tarihi"), "yaklasik": s.kurus(v, "yaklasik", "Yaklaşık maliyet"), "firma": s.metin(v, "firma", "Firma"),
@@ -134,10 +150,34 @@ def ihale_kaydet(b, v):
             raise s.Hata("Kalemlerin miktarı sıfırdan büyük olmalıdır.")
         kalemler.append({"ad": s.metin(k, "ad", "Kalem adı", True), "miktar": m, "fiyat": s.kurus(k, "fiyat", "Birim fiyat")})
     teslimler = [{"ad": s.metin(k, "ad", "Teslim açıklaması", True), "tarih": s.tarih_al(k, "tarih", "Teslim tarihi"), "alindi": bool(k.get("alindi"))} for k in satirlar(v, "teslimler")]
+    # Son teslim alınınca ihale tamamlananlara geçer, teslim geri alınırsa aktife döner. Teslimler değişmediyse kullanıcının seçimi geçerlidir.
+    eski = s.tek(b, "ihale", v["id"]) if v.get("id") else None
+    bitti = hepsi_alindi(teslimler)
+    if eski and hepsi_alindi(json.loads(eski["teslimler"])) != bitti:
+        a["tamamlandi"] = int(bitti)
+    elif "tamamlandi" in v:
+        a["tamamlandi"] = 1 if v["tamamlandi"] else 0
+    elif not eski:
+        a["tamamlandi"] = int(bitti)
     return s.yaz(b, "ihale", v.get("id"), {**a, "kalemler": paket(kalemler), "teslimler": paket(teslimler)})
 
 
-KAYDET = {"rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
+def not_kaydet(b, v):
+    """Tarihi olan kayıt ajandaya, olmayan notlara girer."""
+    a = {"baslik": s.metin(v, "baslik", "Başlık", bool(v.get("tarih"))), "metin": s.metin(v, "metin", "Açıklama", en_cok=20000), "tarih": s.tarih_al(v, "tarih", "Tarih", False),
+         "saat": s.metin(v, "saat", "Saat"), "degisti": datetime.now().isoformat(timespec="seconds")}
+    if not a["baslik"] and not a["metin"]:
+        raise s.Hata("Not boş olamaz.")
+    if a["saat"] and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", a["saat"]):
+        raise s.Hata("Saat geçerli değil.")
+    if not a["tarih"]:
+        a["saat"], a["yapildi"] = "", 0
+    elif "yapildi" in v:
+        a["yapildi"] = 1 if v["yapildi"] else 0
+    return s.yaz(b, "notlar", v.get("id"), a)
+
+
+KAYDET = {"notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
 
 
 # ---------- Excel'e aktarma ----------
@@ -172,9 +212,9 @@ def excel(tur):
         s.sayfa_ekle(kitap, "İmzalar", ["Yıl", "Ürün", "Ad Soyad", "Görevi"], [[m["yil"], m["ad"], k["ad"], k["gorev"]] for m in v["maliyet"] for k in m["imzalar"]])
     elif tur == "ihale":
         s.sayfa_ekle(kitap, "İhaleler", ["İhale", "Kayıt No", "Kısım", "İhale Tarihi", "Yaklaşık Maliyet (TL)", "Sözleşme Tutarı (TL)", "Firma", "Vergi No", "TCKN", "Telefon", "Sözleşme Tarihi",
-                                         "Harç ve Karar Pulu", "Notlar"],
+                                         "Harç ve Karar Pulu", "Notlar", "Durum"],
                      [[i["ad"], i["ikn"], i["kisim"], gun(i["tarih"]), tl(i["yaklasik"]), tl(kalem_toplami(i["kalemler"])), i["firma"], i["vkn"], i["tckn"], i["telefon"], gun(i["sozlesme_tarihi"]),
-                       "Tahsil edildi" if i["pul_harc"] else "Tahsil edilmedi", i["notlar"]] for i in v["ihale"]], (5, 6), True)
+                       "Tahsil edildi" if i["pul_harc"] else "Tahsil edilmedi", i["notlar"], "Alımı tamamlandı" if i["tamamlandi"] else "Aktif"] for i in v["ihale"]], (5, 6), True)
         s.sayfa_ekle(kitap, "Kalemler", ["Kayıt No", "Kısım", "Firma", "Cinsi", "Miktar", "Birim Fiyat (TL)", "Toplam (TL)"],
                      [[i["ikn"], i["kisim"] or i["ad"], i["firma"], k["ad"], k["miktar"], tl(k["fiyat"]), tl(round(k["miktar"] * k["fiyat"]))] for i in v["ihale"] for k in i["kalemler"]], (6, 7))
         s.sayfa_ekle(kitap, "Mal Teslimleri", ["Kayıt No", "Kısım", "Firma", "Teslim", "Son Tarih", "Teslim Alındı"],
@@ -484,7 +524,8 @@ class Aktarma:
                 if not any(sf.yazi(r, x) for x in range(len(bas))):
                     continue
                 k = {"ihale": lambda: {"ad": y(r, "ihale"), "ikn": y(r, "kayıt no"), "kisim": y(r, "kısım"), "tarih": sf.gun(r, c("ihale tarihi")), "yaklasik": sf.kurus(r, c("yaklaşık maliyet (tl)")) or 0, "firma": y(r, "firma"),
-                                       "vkn": y(r, "vergi no"), "tckn": y(r, "tckn"), "telefon": y(r, "telefon"), "sozlesme_tarihi": sf.gun(r, c("sözleşme tarihi")), "pul_harc": y(r, "harç ve karar pulu") == "Tahsil edildi", "notlar": sf.metin(r, c("notlar"))},
+                                       "vkn": y(r, "vergi no"), "tckn": y(r, "tckn"), "telefon": y(r, "telefon"), "sozlesme_tarihi": sf.gun(r, c("sözleşme tarihi")), "pul_harc": y(r, "harç ve karar pulu") == "Tahsil edildi", "notlar": sf.metin(r, c("notlar")),
+                                       **({"tamamlandi": y(r, "durum") == "Alımı tamamlandı"} if "durum" in bas else {})},  # eski çıktıda sütun yok
                      "kalem": lambda: {"ad": y(r, "cinsi"), "miktar": sf.sayi(r, c("miktar")), "fiyat": sf.kurus(r, c("birim fiyat (tl)")) or 0},
                      "teslim": lambda: {"ad": y(r, "teslim"), "tarih": sf.gun(r, c("son tarih")), "alindi": y(r, "teslim alındı") == "Evet"}}[tur]()
                 if tur == "ihale" and not k["tarih"]:  # en alttaki toplam satırı

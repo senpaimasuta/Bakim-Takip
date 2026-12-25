@@ -1,14 +1,17 @@
 {
- "surum": "1.14",
- "boyut": 10171288,
- "sha256": "7a5f1207adc5c5fe010af83bb5a483e27078de95396be4bb41e9746f6d0e73de",
+ "surum": "1.16",
+ "boyut": 10179106,
+ "sha256": "12ea0d61fd71ac02fb47d6d0f8da3784664fdbc282c44419f8d73728114d8d88",
  "yenilikler": [
+  "Notlar ile ajanda ayrıldı: not eklerken tarih ve saat sorulmaz, not hep Notlar'da kalır.",
+  "Ajandadaki bir kayıt, satırındaki düğmeyle Notlar'a taşınabilir.",
+  "Notlar ve Ajanda bölümü eklendi: tarih verilen işler ajandada ve takvimde, tarihsiz olanlar notlarda durur.",
+  "İhaleler ikiye ayrıldı: Aktif İhaleler ve Alımı Tamamlananlar. Bütün teslimler alınınca ihale kendiliğinden taşınır.",
+  "Güncelleme Notları sayfası eklendi.",
+  "Başka sekmeye geçince arama kutusu temizlenir.",
+  "Formlarda dolu bir satır silinirken de onay sorulur.",
   "Program ekranı kaplayarak açılır, ana menünün altında ad yazar.",
   "Excel'den Al düzeltildi: seçilen dosya artık kaybolmuyor.",
-  "Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir.",
-  "Program dosyalarının ve kısayolların adı İşyurdu Satın Alma oldu; kayıtlar aynı kalır.",
-  "Program artık İşyurdu Satın Alma: açılışta ana menü gelir, bakım ve onarım işleri Sözleşmeler başlığının altındadır, eklenen sözleşmeler Sözleşmeler ve Evraklar'ın altında açılır.",
-  "Yeni bölümler: Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi.",
-  "Her sayfada önceki sayfaya dönüş düğmesi var."
+  "Bir bilgisayarda Excel'e Aktar ile çıkarılan dosya, öbür bilgisayarda aynı sayfadaki Excel'den Al sekmesinden yüklenir."
  ]
 }

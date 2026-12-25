@@ -100,14 +100,18 @@ def hazirla():
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
-        dekont_yok, dogum_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi")
-    if dekont_yok or dogum_yok:
+        dekont_yok, dogum_yok, tamam_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi")
+    if dekont_yok or dogum_yok or tamam_yok:
         yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
     if dekont_yok:
         dekont_alani_ekle()
     if dogum_yok:
         with closing(baglan()) as b, b:
             b.execute("ALTER TABLE firma ADD COLUMN dogum_tarihi TEXT NOT NULL DEFAULT ''")
+    if tamam_yok:
+        with closing(baglan()) as b, b:
+            b.execute("BEGIN")
+            isyurdu.tamamlandi_alani_ekle(b)
     gunluk = YEDEKLER / f"gunluk-{date.today().isoformat()}.db"
     if not gunluk.exists():
         yedekle(gunluk)
@@ -420,6 +424,7 @@ def durum():
             bid = kayitli.get((s["id"], ay))
             s["aylar"].append({"sira": i, "ay": ay, "durum": ay_durumu(ay, bid, bugun[:7]), "bakim_id": bid})
     v["bugun"], v["konum"] = bugun, str(VERI)
+    v["surumler"] = guncelle.NOTLAR
     return v
 
 
