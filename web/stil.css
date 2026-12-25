@@ -385,5 +385,35 @@ textarea { min-height: 64px; resize: vertical; }
 .evrak .teklif-imza { width: max-content; margin: 140px 8% 40px auto; text-align: center; }
 .evrak .kase td { height: 55mm; line-height: 1.5; } .evrak .kase td:first-child { width: 46%; vertical-align: middle; }
 .evrak .onay-belge { table-layout: fixed; font-size: 13px; } .evrak .mavi { color: #00c; }
+.evrak.pano { padding: 8mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; font: 700 11px/1.25 Calibri, Carlito, Arial, sans-serif; }
+.pano table { margin: 0 0 11px; table-layout: fixed; border: 2px solid #000; break-inside: avoid; } .pano td { padding: 0 4px; font-weight: 700; vertical-align: middle; overflow-wrap: anywhere; } .pano tr { height: 15.5px; }
+.pano .baslik td { font-size: 13px; text-align: center; } .pano .sari td { background: #ff0; } .pano .yesil td { background: #c6e0b4; } .pano .kirmizi-z { background: #f00; } .pano .turuncu { background: #f4b084; }
 @media print { .evrak-alan { overflow: visible; } .evrak, .evrak.yatay { width: auto; margin: 0; box-shadow: none; } }
 @media (max-width: 600px) { .uc-alan { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fiyat kararları */
+.imza-satir { display: grid; grid-template-columns: 150px minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; } .imza-satir > div { display: grid; gap: 6px; } .imza-satir label { display: flex; gap: 6px; align-items: center; }
+.evrak.karar { font-size: 11pt; padding: 12mm; } .evrak.karar h2 { font-size: inherit; margin: 16px 0; } .evrak.karar .p { text-indent: 48px; } .evrak.karar th { text-align: left; } .evrak.karar table { table-layout: fixed; } .evrak.karar th:first-child { width: 44%; } .evrak.karar tr { break-inside: avoid; }
+.evrak .kurul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px 12px; margin-top: 26px; text-align: center; font-weight: 700; line-height: 1.6; break-inside: avoid; } .evrak .kurul span { display: block; height: 44px; } .evrak .kurul .son { grid-column: 3; }
+@media (max-width: 600px) { .imza-satir { grid-template-columns: minmax(0, 1fr); } }
+
+/* Giriş ekranı ve kullanıcılar */
+.girissiz > aside, .girissiz > div:not(#bildirim) { display: none; }
+#giris { grid-column: 1 / -1; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+#giris form { width: min(380px, 100%); display: grid; gap: 14px; padding: 32px 28px 20px; background: var(--pencere); }
+#giris img { margin: 0 auto; }
+#giris h1 { font-size: 20px; text-align: center; }
+#giris h1 + p { text-align: center; margin-top: -8px; }
+#giris .hata { margin: 0; }
+#giris button { justify-content: center; }
+.alt-panel [hidden] { display: none; }
+#cikis { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kurtarma-kodu { font: 700 20px var(--mono); letter-spacing: .04em; text-align: center; padding: 14px 6px; border-radius: 12px; border: 1px dashed var(--cizgi-koyu); background: var(--bas-zemin); color: var(--baslik) !important; margin: 14px 0 4px !important; user-select: all; }
+.yetki th, .yetki td { text-align: center; padding: 7px 6px; }
+.yetki th:first-child, .yetki td:first-child { text-align: left; }
+.yetki th button { white-space: nowrap; }
+input[type=radio] { width: 17px; height: 17px; accent-color: #0284c7; cursor: pointer; }
+.yetki-cip { display: inline-block; margin: 2px 0; padding: 2px 8px; font-size: 11px; border-radius: 99px; border: 1px solid var(--cizgi-koyu); color: var(--ikincil); }
+.yetki-cip.d2 { background: var(--mavi-z); border-color: var(--mavi-c); color: var(--mavi); }
+.yetki-cip.d3 { background: var(--sari-z); border-color: var(--sari-c); color: var(--sari); }
+button.salt:disabled { opacity: 1; }

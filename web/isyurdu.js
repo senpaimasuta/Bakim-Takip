@@ -5,7 +5,7 @@
 const BOLUM = [
   { h: "atolyeler", alt: ["atolye", "fiyatlar"], simge: "bina", ad: "Atölyeler & Fiyatlar", not: "Atölye şefleri, yedek görevliler ve satış fiyatları", sayi: () => `${V.atolye.length} atölye, ${V.urun.length} fiyat` },
   { h: "maliyetler", alt: ["maliyet"], simge: "para", ad: "Maliyetler", not: "Ürün maliyet hesapları ve imzalı çıktısı", sayi: () => `${V.maliyet.length} maliyet hesabı` },
-  { h: "ihaleler", alt: ["ihale"], simge: "kasa", ad: "İhaleler & Alımlar", not: "İhaleler, sözleşme tutarları ve mal teslimi", sayi: () => { const n = V.ihale.filter(i => i.tamamlandi).length; return `${V.ihale.length - n} aktif${n ? `, ${n} tamamlanan` : ""} ihale`; },
+  { h: "ihaleler", alt: ["ihale", "ihalecikti"], simge: "kasa", ad: "İhaleler & Alımlar", not: "İhaleler, sözleşme tutarları ve mal teslimi", sayi: () => { const n = V.ihale.filter(i => i.tamamlandi).length; return `${V.ihale.length - n} aktif${n ? `, ${n} tamamlanan` : ""} ihale`; },
     uyari: () => { const n = V.ihale.filter(i => !i.tamamlandi && i.teslimler.some(t => !t.alindi && t.tarih < V.bugun)).length; return n && `${n} ihalede teslim tarihi geçti`; } },
   { h: "temin", alt: ["temindosya"], simge: "evrak", ad: "Doğrudan Temin", not: "Lüzumdan muayene kabule kadar yedi evrak", sayi: () => `${V.temin.length} dosya` },
   { h: "rehber", alt: [], simge: "telefon", ad: "Telefon Rehberi", not: "Firma, personel ve kurum telefonları", sayi: () => `${V.rehber.length} kayıt` },
@@ -15,7 +15,7 @@ const BOLUM = [
   { h: "genel", alt: ["is", "firmalar", "firma", "sozlesmeler", "sozlesme", "bakimlar", "odemeler", "arsiv", "raporlar"], simge: "sozlesme", ad: "Sözleşmeler", not: "Bakım ve onarım sözleşmeleri, aylık bakımlar, firmalar ve ödemeler", sayi: () => `${V.sozlesme.filter(s => !arsivde(s)).length} aktif sözleşme`,
     uyari: () => { const n = uyarilar().filter(x => x.sira === 0).length; return n && `${n} geciken bakım`; } },
 ];
-const anaMenu = () => ({ b: "Ana Menü", a: "Çalışmak istediğiniz bölümü seçin", h: `<div class="dortlu">${BOLUM.map(m => { const u = m.uyari?.(); return `<a class="kart ana-kart" href="#/${m.h}"><div><i>${ik(m.simge)}</i>${ik("ok")}</div><h2>${m.ad}</h2><p>${m.not}</p><small><b>${m.sayi()}</b>${u ? `<span class="sari-yazi">${u}</span>` : ""}</small></a>`; }).join("")}</div>` });
+const anaMenu = () => ({ b: "Ana Menü", a: "Çalışmak istediğiniz bölümü seçin", h: `<div class="dortlu">${BOLUM.filter(m => duzey(m.h)).map(m => { const u = m.uyari?.(); return `<a class="kart ana-kart" href="#/${m.h}"><div><i>${ik(m.simge)}</i>${ik("ok")}</div><h2>${m.ad}</h2><p>${m.not}</p><small><b>${m.sayi()}</b>${u ? `<span class="sari-yazi">${u}</span>` : ""}</small></a>`; }).join("")}</div>` });
 const sirada = k => k.tarih && !k.yapildi && k.tarih <= V.bugun;   // günü gelmiş ama yapılmamış iş
 const EK_SIL = {                    // silme onayında görünen ad
   rehber: k => k.ad, atolye: k => k.ad, urun: k => k.ad, maliyet: k => `${k.yil} ${k.ad}`, ihale: k => k.kisim || k.ad, notlar: k => k.baslik || k.metin.slice(0, 60),
@@ -28,7 +28,7 @@ const ekArac = (sol, tur) => `<div class="arac ekran"><div class="dugmeler">${so
 const ekDugme = (tur, id, ad, simge = "arti", sinif = "birincil") => `<button class="${sinif}" data-ek="${tur}|${id}">${ik(simge)}${ad}</button>`;
 const islem = (tur, id, ek = "") => `<td class="sag">${ek}${simgeDugme(`data-ek="${tur}|${id}"`, "kalem", "Düzenle")}${simgeDugme(`data-sil="${tur}|${id}"`, "cop", "Sil", "k")}</td>`;
 const ciktiBas = (baslik, alt) => `<header><img src="/logo.png" alt="İşyurtları Kurumu logosu" width="84" height="84"><div><p>${KURUM_ADI}</p><h2>${baslik}</h2><p class="soluk">${alt}</p></div><img src="/bayrak.svg" alt="Türk bayrağı" width="84" height="56"></header>`;
-const bosAktar = (ad, h) => `Henüz ${ad} yok. Elle ekleyebilir ya da <a href="#/${h}/excel">Excel'den alabilirsiniz</a>.`;
+const bosAktar = (ad, h) => duzey(h) < DUZENLE ? `Henüz ${ad} yok.` : `Henüz ${ad} yok. Elle ekleyebilir ya da <a href="#/${h}/excel">Excel'den alabilirsiniz</a>.`;
 
 // ---------- arama ----------
 const ekAra = { rehber: "", ihale: "", notlar: "", temin: "" };
@@ -103,6 +103,20 @@ function gorevli(m) {
   return `${e(m)}${k?.telefon ? `<small>${e(k.telefon)}</small>` : ""}`;
 }
 
+/** Çizelgede bir ihalenin kutusu */
+function ihalePano(i) {
+  const buyuk = m => e(m.toLocaleUpperCase("tr")), satir = (ad, d, sinif = "") => `<tr class="${sinif}"><td>${ad}</td><td class="c" colspan="3">${d}</td></tr>`, boy = m => `<tr class="sari baslik"><td colspan="4">${m}</td></tr>`;
+  const teslim = i.teslimler.length ? i.teslimler : [{ ad: "", tarih: "" }];
+  return `<table><colgroup><col style="width:39%"><col style="width:22%"><col style="width:17%"><col style="width:22%"></colgroup><tbody>${boy([buyuk(i.ad), e(i.ikn)].filter(Boolean).join(" - "))}${i.kisim ? boy(buyuk(i.kisim)) : ""}
+    ${satir("İhale Tarihi", tarih(i.tarih))}${satir("Yaklaşık Maliyet:", i.yaklasik ? para(i.yaklasik) : "")}<tr class="sari"><td class="c" colspan="4">${buyuk(i.firma)}</td></tr>
+    ${satir(i.tckn ? i.vkn ? "Vergi Kimlik No / T.C.K.N." : "T.C.K.N.:" : "Vergi Kimlik No:", e([i.vkn, i.tckn].filter(Boolean).join(" / ")), "sari")}
+    <tr><td>Cinsi</td><td>Miktar</td><td>Birim Fiyat</td><td>Toplam</td></tr>${i.kalemler.map(k => `<tr class="yesil"><td>${e(k.ad)}</td><td>${k.miktar.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</td><td>${para(k.fiyat)}</td><td>${para(Math.round(k.miktar * k.fiyat))}</td></tr>`).join("")}
+    ${i.kalemler.length > 1 ? `<tr class="yesil"><td class="r" colspan="3">TOPLAM</td><td>${para(ihaleToplam(i))}</td></tr>` : ""}
+    <tr><td>Tel: ${e(i.telefon)}</td><td class="c" colspan="2">Sözleşme Tarihi</td><td class="kirmizi-z">${i.sozlesme_tarihi ? tarih(i.sozlesme_tarihi) : ""}</td></tr>
+    ${teslim.map((t, n) => `<tr>${n ? "" : `<td class="c" rowspan="${teslim.length}">Mal Teslim:</td>`}<td class="c" colspan="2">${e(t.ad)}</td><td class="turuncu">${t.tarih ? tarih(t.tarih) : ""}</td></tr>`).join("")}
+    <tr><td class="c" colspan="4">Sözleşme Harcı ve Karar Pulu ${i.pul_harc ? "Tahsil Edildi." : "Tahsil Edilmedi."}</td></tr></tbody></table>`;
+}
+
 const EK_SAYFA = {
   rehber: () => ({ b: "Telefon Rehberi", a: "Firma, personel ve kurum telefonları", h: ekArac(ekDugme("rehber", 0, "Yeni Kayıt Ekle"), "rehber") + araKutu("rehber", "Ad, telefon, yetkili, vergi no",
     `<div class="alan"><label for="rehber-grup">Grup</label><select id="rehber-grup">${[["", "Tümü"], ["firma", "Firmalar"], ["personel", "Personel"], ["kurum", "Kurumlar"]].map(([d, m]) => secenek(d, m, d === rehberGrup)).join("")}</select></div>`) }),
@@ -139,7 +153,7 @@ const EK_SAYFA = {
       ${m.imzalar.length ? `<div class="imzalar">${m.imzalar.map(i => `<div><b>${e(i.ad)}</b>${e(i.gorev)}</div>`).join("")}</div>` : ""}</section>` };
   },
 
-  ihaleler: a => (ihaleTamam = a === "tamam", { b: "İhaleler & Alımlar", a: "İhale, sözleşme ve mal teslim takibi", yil: true, h: ekArac(ekDugme("ihale", 0, "Yeni İhale Ekle"), "ihale") + araKutu("ihale", "Firma, ihale kayıt no, malzeme") }),
+  ihaleler: a => (ihaleTamam = a === "tamam", { b: "İhaleler & Alımlar", a: "İhale, sözleşme ve mal teslim takibi", yil: true, h: ekArac(ekDugme("ihale", 0, "Yeni İhale Ekle") + (ihaleTamam ? "" : `<button data-ek="ihalecikti">${ik("yazici")}Seçilenlerin Çıktısını Al<span data-secim-say></span></button>`), "ihale") + araKutu("ihale", "Firma, ihale kayıt no, malzeme") }),
 
   ihale(id) {
     const i = bulK("ihale", id);
@@ -150,6 +164,19 @@ const EK_SAYFA = {
       <section class="kart"><div class="rakamlar"><div><span>Yaklaşık maliyet</span><b>${tl(i.yaklasik)}</b></div><div><span>Sözleşme tutarı</span><b>${tl(t)}</b></div>${i.yaklasik ? `<div><span>Yaklaşık maliyete oranı</span><b>%${(t / i.yaklasik * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</b></div>` : ""}</div></section>
       <section class="kart tablo"><h2 class="tablo-bas">Kalemler</h2><div class="kaydir"><table><thead><tr><th>Cinsi</th><th class="sag">Miktar</th><th class="sag">Birim Fiyat</th><th class="sag">Toplam</th></tr></thead><tbody>${i.kalemler.map(k => `<tr><td><b>${e(k.ad)}</b></td><td class="sag">${k.miktar.toLocaleString("tr-TR")}</td><td class="sag para-h">${tl(k.fiyat)}</td><td class="sag para-h">${tl(Math.round(k.miktar * k.fiyat))}</td></tr>`).join("") || `<tr><td class="bos" colspan="4">Kalem girilmedi.</td></tr>`}</tbody><tfoot><tr><td colspan="3">Toplam</td><td class="sag para-h">${tl(t)}</td></tr></tfoot></table></div></section>
       <section class="kart"><h2>Mal Teslimi</h2>${i.teslimler.length ? `<ul class="uyarilar">${i.teslimler.map((x, n) => `<li>${teslimRozet(x, i.tamamlandi)}<span>${e(x.ad)}, son tarih ${tarih(x.tarih)}</span><button class="ufak" data-ek="teslim|${i.id}|${n}">${x.alindi ? "Geri al" : "Teslim alındı"}</button></li>`).join("")}</ul>` : `<p class="soluk">Teslim tarihi girilmedi.</p>`}</section>` };
+  },
+
+  /** Listede seçilen ihaleler, panoya asılan ihale takip çizelgesi düzeninde. idler: "3-5-9" */
+  ihalecikti(idler = "") {
+    const sec = idler.split("-").map(Number), l = V.ihale.filter(i => sec.includes(i.id)).sort((a, b) => a.tarih.localeCompare(b.tarih));
+    if (!l.length) return yok("İhale");
+    // En uzun kutudan başlayıp hep kısa kalan sütuna konur: sütunlar denk olur, çizelge az sayfa tutar. Sütun içinde tarih sırası korunur.
+    const satirSay = i => 10 + !!i.kisim + i.kalemler.length + (i.kalemler.length > 1) + (i.teslimler.length || 1), sutun = [[], []], boy = [0, 0];
+    for (const i of [...l].sort((a, b) => satirSay(b) - satirSay(a))) { const n = boy[1] < boy[0] ? 1 : 0; sutun[n].push(i); boy[n] += satirSay(i); }
+    sutun.forEach(x => x.sort((a, b) => l.indexOf(a) - l.indexOf(b)));
+    if (sutun[1].includes(l[0])) sutun.reverse();
+    return { b: "İhale Takip Çizelgesi", a: `${l.length} ihale`, h: `<div class="arac ekran"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button><a class="kucuk" href="#/ihaleler">Aktif ihaleler</a></div>
+      <style>@page{size:A4 portrait;margin:8mm}</style><div class="evrak-alan"><article class="evrak pano">${sutun.map(x => `<div>${x.map(ihalePano).join("")}</div>`).join("")}</article></div>` };
   },
 
   notlar(a) {
@@ -275,6 +302,10 @@ const EK_FORM = {
       satirKutu("kalemler", "Kalemler", [["ad", "Cinsi", "2fr"], ["miktar", "Miktar", "1fr", "sayi"], ["fiyat", "Birim Fiyat (TL)", "1fr", "para"]], i.kalemler) + satirKutu("teslimler", "Mal Teslimi", [["ad", "Miktar / Süre", "2fr"], ["tarih", "Son Tarih", "1.3fr", "date"], ["alindi", "Alındı", "50px", "kutu"]], i.teslimler) + kutu("notlar", "Notlar", i.notlar, { genis: 1, cok: 1 }),
       (x, kid) => kaydetEk("ihale", { id: kid || +id || null, ...oku(x, "ad", "ikn", "kisim", "tarih", "firma", "vkn", "tckn", "telefon", "sozlesme_tarihi", "notlar"), pul_harc: !!x.pul_harc.value, yaklasik: paraOku(x, "yaklasik", "Yaklaşık maliyet"), kalemler: satirOku(x, "kalemler"), teslimler: satirOku(x, "teslimler") }),
       { kur: toplamKur("kalemler", k => Math.round(k.miktar * k.fiyat)) });
+  },
+  ihalecikti() {
+    if (!secim.idler.size) throw new Error("Önce listeden ihale seçin. Satırların başındaki kutuları işaretleyin.");
+    location.hash = `#/ihalecikti/${[...secim.idler].join("-")}`;
   },
   async teslim(id, n) {
     const i = bulK("ihale", id);

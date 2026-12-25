@@ -218,13 +218,14 @@ async function teminAl(dosya) {
   p.innerHTML = `<form method="dialog"><div class="onay-ic"><i>${ik("evrak")}</i><div><h2>Eski sayfadan alındı</h2><p>${v.temin} dosya ve ${v.gorevli} personel eklendi.${v.atlanan ? ` ${v.atlanan} kayıt zaten vardı.` : ""}</p>${v.uyarilar.length ? `<ul>${v.uyarilar.map(u => `<li>${e(u)}</li>`).join("")}</ul>` : ""}</div></div><footer><button class="birincil">Tamam</button></footer></form>`;
   p.showModal();
 }
-// Evrak tek sayfaya sığacak kadar küçültülür
+// Evrak tek sayfaya sığacak kadar küçültülür. İhale çizelgesi okunmayacak kadar küçülecekse küçültülmez, sonraki sayfaya geçer.
 addEventListener("beforeprint", () => {
   const d = $(".evrak"), mm = 96 / 25.4;
   if (!d) return;
-  const yatay = d.classList.contains("yatay");
-  Object.assign(d.style, { zoom: 1, padding: "12mm", maxWidth: "none", width: (yatay ? 297 : 210) * mm + "px" });
-  const oran = Math.min(1, (yatay ? 207 : 294) * mm / d.scrollHeight);
+  const yatay = d.classList.contains("yatay"), pano = d.classList.contains("pano");
+  Object.assign(d.style, { zoom: 1, padding: pano ? 0 : "12mm", maxWidth: "none", width: (yatay ? 297 : pano ? 194 : 210) * mm + "px" });
+  let oran = Math.min(1, (yatay ? 207 : pano ? 278 : 294) * mm / d.scrollHeight);
+  if (pano && oran < .7) oran = 1;
   d.style.width = ""; d.style.zoom = oran;
 });
 addEventListener("afterprint", () => $(".evrak")?.removeAttribute("style"));
