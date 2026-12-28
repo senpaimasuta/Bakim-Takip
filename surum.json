@@ -1,8 +1,10 @@
 {
- "surum": "1.24",
- "boyut": 10244851,
- "sha256": "673ebc145d04db1f236c7d11b8832045bb66d14db834018019d0fcdc9f7d9e5e",
+ "surum": "1.25",
+ "boyut": 10247893,
+ "sha256": "e1197e170b1a83d6e08ce53b905f631eb1fd49bdaa1abc2c6b08da57dfa13669",
  "yenilikler": [
+  "Doğrudan Temin'e Alım Dökümü sekmesi eklendi: hangi atölyeye neler alındığı, birim fiyatları ve toplam tutarı görülür, yazdırılır.",
+  "Döküm 1, 2, 3, 6 aylık, yıllık, tek bir ay ya da seçilen iki tarih arası için alınabilir.",
   "Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",
   "Yönetici istediği zaman personel ekler; her bölüm için göremez, görür, düzenler ya da siler diye yetki seçer.",
   "Yönetici hesabı oluşturulmadıkça program eskisi gibi şifresiz açılır.",
@@ -10,8 +12,6 @@
   "Fiyat Kararları bölümü eklendi: sol menüde bütün atölyeler alt başlık olarak açılır, yönetim kurulu kararı atölyenin örnek metniyle hazır gelir.",
   "Karar no, karar tarihi ve geçerlilik tarihi elle girilir; ürünler atölyenin fiyat listesinden gelir ve değiştirilebilir.",
   "Karar imzacıları kayıtlardan kendiliğinden seçilir, istenirse değiştirilir.",
-  "Ana menünün altındaki ad yazısı kaldırıldı.",
-  "Doğrudan teminde yaklaşık maliyet, piyasa tutanağı, onay belgesi ve muayene kabulün tarihi kendi ekranından girilir; dosya açılırken sorulmaz.",
-  "Doğrudan teminde ihale yetkilisi, unvanı Kurum Müdürü olan personel olarak kendiliğinden gelir, değiştirilebilir."
+  "Ana menünün altındaki ad yazısı kaldırıldı."
  ]
 }

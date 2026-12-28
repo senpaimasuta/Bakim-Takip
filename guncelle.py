@@ -19,9 +19,11 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.24"
+SURUM = "1.25"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.25", "2026-12-28", ["Doğrudan Temin'e Alım Dökümü sekmesi eklendi: hangi atölyeye neler alındığı, birim fiyatları ve toplam tutarı görülür, yazdırılır.",
+                            "Döküm 1, 2, 3, 6 aylık, yıllık, tek bir ay ya da seçilen iki tarih arası için alınabilir."]),
     ("1.24", "2026-12-25", ["Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",
                             "Yönetici istediği zaman personel ekler; her bölüm için göremez, görür, düzenler ya da siler diye yetki seçer.",
                             "Yönetici hesabı oluşturulmadıkça program eskisi gibi şifresiz açılır."]),
