@@ -100,7 +100,7 @@ function evrakYardim(t) {
 }
 
 // ---------- sayfalar ----------
-const teminSekme = acik => sekmeler("temin", [["", "evrak", `Dosyalar (${V.temin.length})`], ["/personel", "kisi", `Personel (${V.gorevli.length})`]], acik);
+const teminSekme = acik => sekmeler("temin", [["", "evrak", `Dosyalar (${V.temin.length})`], ["/dokum", "para", "Alım Dökümü"], ["/personel", "kisi", `Personel (${V.gorevli.length})`]], acik);
 const eskidenAl = () => `<button type="button" id="temin-al">${ik("geri")}Eski Sayfadan Al</button>`;
 
 EK_SONUC.temin = () => {
@@ -112,7 +112,7 @@ EK_SONUC.temin = () => {
   }), V.temin.length ? "Bu seçime uyan dosya yok." : "Henüz doğrudan temin dosyası yok.")}</section>`;
 };
 
-EK_SAYFA.temin = a => a === "personel"
+EK_SAYFA.temin = a => a === "dokum" ? dokumSayfasi() : a === "personel"
   ? { b: "Doğrudan Temin", a: "Evraklarda imzası olan personel", h: teminSekme("/personel") + `<div class="arac"><div class="dugmeler">${ekDugme("gorevli", 0, "Personel Ekle")}${ekDugme("satinalma", 0, "Satın Alma Personelini Seç", "kisi", "")}${eskidenAl()}${silDugme}</div></div>
       <section class="kart"><h2>Satın Alma Personeli</h2><dl class="bilgi">${satinalma().map((k, i) => `<div><dt>${SATINALMA[i]}</dt><dd>${k ? `<b>${e(k.ad)}</b><br><span class="kucuk">${e(k.unvan)}</span>` : '<span class="soluk">Seçilmedi</span>'}</dd></div>`).join("")}</dl><p class="soluk kucuk">Yeni doğrudan temin dosyasında alım yapacak görevliler olarak bu sırayla gelir.</p></section>
       <section class="kart tablo">${liste("gorevli", ["Sıra", "Ad Soyad", "Unvan", ">İşlem"], alfabe(V.gorevli).map((k, i) => ({ id: k.id, h: `<td>${i + 1}</td><td><b>${e(k.ad)}</b></td><td>${e(k.unvan) || "-"}</td>${islem("gorevli", k.id)}` })), "Henüz personel yok. Ekledikleriniz dosyalarda görevli olarak seçilir.")}</section>` }
@@ -127,6 +127,61 @@ EK_SAYFA.temindosya = id => {
     (ev.tarih ? `<div class="evrak-tarih ekran"><label for="evrak-tarih">${ev.tarih[1]}</label><input type="date" id="evrak-tarih" data-evrak-tarih="${t.id}|${acik}" value="${e(t[ev.tarih[0]])}"><small class="soluk">Seçince kaydedilir. Boş bırakılırsa evrakta elle doldurmak için noktalı yer kalır.</small></div>` : "") +
     `<style>@page{size:A4 ${ev.yatay ? "landscape" : "portrait"};margin:0}</style><div class="evrak-alan"><article class="evrak ${ev.yatay ? "yatay" : ""}">${ev.yaz(t, y)}</article></div>` };
 };
+
+// ---------- alım dökümü ----------
+// Atölyelere yapılan alımlar. Fiyat ve firma, Muayene Kabul belgesindekiyle aynıdır (uygun görülen firmanın tutanaktaki fiyatı).
+const dokum = { donem: "son1", bas: "", bit: "", yer: "", icerik: "alim" };   // sayfadan çıkıp dönünce seçim durur
+const alimTarihi = t => t.t3 || t.t1;   // muayene kabul tarihi, girilmediyse lüzum tarihi
+const aySonu = a => `${a}-${String(new Date(+a.slice(0, 4), +a.slice(5), 0).getDate()).padStart(2, "0")}`;
+/** "son3": bu ay dahil 3 ay, "2026-12": o ay, "2026": o yıl, "": hepsi -> [ilk gün, son gün] */
+function donemAralik(d) {
+  const bu = V.bugun.slice(0, 7);
+  if (d.startsWith("son")) return [ayEkle(bu, 1 - d.slice(3)) + "-01", aySonu(bu)];
+  return !d ? ["", ""] : d.length === 4 ? [d + "-01-01", d + "-12-31"] : [d + "-01", aySonu(d)];
+}
+function donemSecenek() {
+  const aylar = [...new Set(V.temin.map(t => alimTarihi(t).slice(0, 7)))].sort().reverse(), s = (d, m) => secenek(d, m, dokum.donem === d);
+  return s("son1", "1 aylık (bu ay)") + [2, 3, 6].map(n => s("son" + n, `${n} aylık`)).join("") + s("son12", "Yıllık (son 12 ay)") + s("", "Bütün alımlar") + s("ozel", "Tarihler arası") +
+    (aylar.length ? `<optgroup label="Yıl">${[...new Set(aylar.map(a => a.slice(0, 4)))].map(y => s(y, y + " yılı")).join("")}</optgroup><optgroup label="Ay">${aylar.map(a => s(a, ayAdi(a))).join("")}</optgroup>` : "");
+}
+function dokumSonuc() {
+  const { bas, bit, yer, icerik } = dokum, bos = m => `<section class="kart bos">${m}</section>`;
+  if (bas && bit && bas > bit) return bos("Başlangıç tarihi bitiş tarihinden sonra. Tarihleri düzeltin.");
+  const secilen = V.temin.filter(t => { const g = alimTarihi(t); return (!bas || g >= bas) && (!bit || g <= bit) && (!yer || kisiKey(t.yer) === yer); });
+  const dosyalar = [], fiyatsiz = [];
+  for (const t of secilen) {
+    const h = teminHesap(t);
+    if (h.kazanan < 0) { fiyatsiz.push(t); continue; }
+    dosyalar.push({ t, gun: alimTarihi(t), firma: t.firmalar[h.kazanan] || `${h.kazanan + 1}. firma`, tutar: h.toplam[h.kazanan], kalemler: t.kalemler.map(k => ({ ...k, f: piyasaFiyat(k, h.kazanan) })) });
+  }
+  const uyari = fiyatsiz.length ? `<p class="bilgi-kutu ekran" style="margin-bottom:16px">Firma fiyatları girilmediği için ${fiyatsiz.length} dosya toplama katılmadı: ${fiyatsiz.map(t => `<a href="#/temindosya/${t.id}">${e(teminNo(t)) || "Numarasız"} (${e(t.yer)})</a>`).join(", ")}</p>` : "";
+  if (!dosyalar.length) return uyari + bos("Bu seçimde fiyatı girilmiş alım yok.");
+  dosyalar.sort((a, b) => a.gun.localeCompare(b.gun) || a.t.id - b.t.id);
+  const grupla = (l, anahtar) => [...l.reduce((m, x) => m.set(anahtar(x), [...m.get(anahtar(x)) || [], x]), new Map())];
+  const atolyeler = grupla(dosyalar, d => kisiKey(d.t.yer)).map(([, l]) => ({ ad: l[0].t.yer, l, tutar: topla(l, d => d.tutar) })).sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
+  const aylar = grupla(dosyalar, d => d.gun.slice(0, 7)), genel = topla(dosyalar, d => d.tutar), sag = m => `<td class="sag">${m}</td>`;
+  const tablo = (baslik, satirlar, son) => `<div class="kaydir"><table><thead><tr>${baslik.map(b => b[0] === ">" ? `<th class="sag">${b.slice(1)}</th>` : `<th>${b}</th>`).join("")}</tr></thead><tbody>${satirlar.map(r => `<tr>${r}</tr>`).join("")}</tbody>${son ? `<tfoot><tr>${son}</tr></tfoot>` : ""}</table></div>`;
+  const alimlar = l => l.flatMap(d => d.kalemler.map((k, i) => `<td class="dar-hucre">${i ? "" : `${tarih(d.gun)}${d.t.t3 ? "" : "<small>lüzum tarihi</small>"}`}</td><td class="dar-hucre">${i ? "" : `<a href="#/temindosya/${d.t.id}">${e(teminNo(d.t)) || "Numarasız"}</a>`}</td><td>${e(k.ad)}</td>${sag(`${say(k.miktar)} ${e(k.birim)}`)}${sag(para(k.f))}${sag(para(k.miktar * k.f))}<td>${i ? "" : e(d.firma)}</td>`));
+  const malzemeler = l => grupla(l.flatMap(d => d.kalemler), k => kisiKey(k.ad) + "|" + kisiKey(k.birim)).sort((a, b) => a[1][0].ad.localeCompare(b[1][0].ad, "tr")).map(([, x]) => {
+    const f = x.map(k => k.f), az = Math.min(...f), cok = Math.max(...f);
+    return `<td>${e(x[0].ad)}</td>${sag(x.length)}${sag(`${say(topla(x, k => k.miktar))} ${e(x[0].birim)}`)}${sag(az === cok ? para(az) : `${para(az)} – ${para(cok)}`)}${sag(para(topla(x, k => k.miktar * k.f)))}`;
+  });
+  const donem = bas && bit ? `${tarih(bas)} – ${tarih(bit)} arası` : bas ? `${tarih(bas)} tarihinden sonra` : bit ? `${tarih(bit)} tarihine kadar` : "Bütün alımlar";
+  return uyari + `<section class="kart cikti dokum">${ciktiBas("Doğrudan Temin Alım Dökümü", `${donem}${yer ? `, ${e(atolyeler[0].ad)}` : ""}. Düzenlenme tarihi: ${tarih(V.bugun)}`)}
+    ${tablo(["Atölye", ">Dosya", ">Malzeme kalemi", ">Toplam tutar (TL)"], atolyeler.map(a => `<td><b>${e(a.ad)}</b></td>${sag(a.l.length)}${sag(topla(a.l, d => d.kalemler.length))}${sag(`<b>${para(a.tutar)}</b>`)}`), `<td>Genel toplam</td>${sag(dosyalar.length)}${sag(topla(dosyalar, d => d.kalemler.length))}${sag(para(genel))}`)}
+    ${aylar.length > 1 ? `<h4>Aylara göre</h4>${tablo(["Ay", ">Dosya", ">Toplam tutar (TL)"], aylar.map(([ay, l]) => `<td>${ayAdi(ay)}</td>${sag(l.length)}${sag(para(topla(l, d => d.tutar)))}`))}` : ""}
+    ${icerik === "ozet" ? "" : atolyeler.map(a => `<article><h3>${e(a.ad)}</h3><p class="soluk">${a.l.length} dosya, toplam ${tl(a.tutar)}</p>${icerik === "alim" ? tablo(["Tarih", "No", "Malzeme", ">Miktar", ">Birim fiyat", ">Tutar (TL)", "Firma"], alimlar(a.l), `<td colspan="5">Toplam</td>${sag(para(a.tutar))}<td></td>`)
+      : tablo(["Malzeme", ">Kaç kez alındı", ">Toplam miktar", ">Birim fiyat", ">Tutar (TL)"], malzemeler(a.l), `<td colspan="4">Toplam</td>${sag(para(a.tutar))}`)}</article>`).join("")}
+    <p class="soluk kucuk" style="margin-top:12px">Tutarlar KDV hariçtir ve uygun görülen firmanın fiyatıyla hesaplanır. Tarih olarak muayene kabul tarihi, girilmemişse lüzum tarihi alınır.</p></section>`;
+}
+function dokumSayfasi() {
+  if (dokum.donem !== "ozel") [dokum.bas, dokum.bit] = donemAralik(dokum.donem);
+  const yerler = alfabe([...new Map(V.temin.map(t => [kisiKey(t.yer), { ad: t.yer }])).values()]);
+  if (dokum.yer && !yerler.some(y => kisiKey(y.ad) === dokum.yer)) dokum.yer = "";
+  const alan = (ad, etiket, ic) => `<div class="alan"><label for="dokum-${ad}">${etiket}</label>${ic}</div>`, sec = (ad, etiket, ic) => alan(ad, etiket, `<select id="dokum-${ad}" data-dokum="${ad}">${ic}</select>`), gun = (ad, etiket) => alan(ad, etiket, `<input type="date" id="dokum-${ad}" data-dokum="${ad}" value="${dokum[ad]}">`);
+  return { b: "Doğrudan Temin", a: "Hangi atölyeye ne alındı, hangi fiyattan, toplam ne kadar", h: teminSekme("/dokum") + `<div class="arac ekran"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button></div>
+    <section class="kart ekran"><div class="suzgec">${sec("donem", "Dönem", donemSecenek())}${gun("bas", "Başlangıç")}${gun("bit", "Bitiş")}${sec("yer", "Atölye", secenek("", "Bütün atölyeler", !dokum.yer) + yerler.map(y => secenek(e(kisiKey(y.ad)), y.ad, kisiKey(y.ad) === dokum.yer)).join(""))}${sec("icerik", "Dökümün içeriği", [["alim", "Alım alım, tarihiyle"], ["malzeme", "Malzemeye göre toplu"], ["ozet", "Yalnız toplamlar"]].map(([d, m]) => secenek(d, m, d === dokum.icerik)).join(""))}</div></section><div id="dokum-sonuc">${dokumSonuc()}</div>` };
+}
 
 // ---------- formlar ----------
 const GOREV = [["Alım yapacak görevliler", "alim", ["Başkan", "Üye", "Üye"]], ["Muayene kabul, asil", "asil", ["Başkan", "Üye", "Üye"]], ["Muayene kabul, yedek", "yedek", ["1. yedek", "2. yedek", "3. yedek"]]];
@@ -209,6 +264,15 @@ document.addEventListener("change", ev => {
   $(".evrak").innerHTML = EVRAK[ad].yaz(t, evrakYardim(t));
   const kayit = structuredClone(t);
   tarihSirasi = tarihSirasi.then(() => kaydetEk("temin", kayit)).then(() => bildir("Tarih kaydedildi."), h => { bildir(h.message, true); return yenile(); }).catch(() => {});
+});
+// Alım dökümü: seçim değişince yalnız sonuç yenilenir, tarih yazarken imleç kaçmaz
+document.addEventListener("change", ev => {
+  const x = ev.target.closest("[data-dokum]"), ad = x?.dataset.dokum;
+  if (!x || (x.type === "date" && x.value && x.value < "2000")) return;
+  dokum[ad] = x.value;
+  if (ad === "bas" || ad === "bit") $("#dokum-donem").value = dokum.donem = "ozel";
+  if (ad === "donem" && x.value !== "ozel") { [dokum.bas, dokum.bit] = donemAralik(x.value); $("#dokum-bas").value = dokum.bas; $("#dokum-bit").value = dokum.bit; }
+  $("#dokum-sonuc").innerHTML = dokumSonuc();
 });
 /** Bu bölümden önce kullanılan dogrudan_temin.html sayfasının "Yedek al" dosyası */
 async function teminAl(dosya) {

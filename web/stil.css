@@ -390,6 +390,7 @@ textarea { min-height: 64px; resize: vertical; }
 .pano .baslik td { font-size: 13px; text-align: center; } .pano .sari td { background: #ff0; } .pano .yesil td { background: #c6e0b4; } .pano .kirmizi-z { background: #f00; } .pano .turuncu { background: #f4b084; }
 @media print { .evrak-alan { overflow: visible; } .evrak, .evrak.yatay { width: auto; margin: 0; box-shadow: none; } }
 @media (max-width: 600px) { .uc-alan { grid-template-columns: minmax(0, 1fr); } }
+@media print { .dokum tfoot { display: table-row-group; } .dokum td { white-space: normal; } .dokum .sag, .dokum .dar-hucre { white-space: nowrap; } }   /* toplam her sayfada yinelenmesin */
 
 /* Fiyat kararları */
 .imza-satir { display: grid; grid-template-columns: 150px minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; } .imza-satir > div { display: grid; gap: 6px; } .imza-satir label { display: flex; gap: 6px; align-items: center; }
