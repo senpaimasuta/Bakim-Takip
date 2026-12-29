@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS temin (
 CREATE TABLE IF NOT EXISTS fiyatkarar (
   id INTEGER PRIMARY KEY AUTOINCREMENT, atolye_id INTEGER REFERENCES atolye(id) ON DELETE SET NULL, atolye TEXT NOT NULL,
   karar_tarihi TEXT NOT NULL, karar_no TEXT NOT NULL DEFAULT '', gecerlilik TEXT NOT NULL, gundem TEXT NOT NULL, metin TEXT NOT NULL,
-  kdv INTEGER NOT NULL, dahil_goster INTEGER NOT NULL DEFAULT 1, kalemler TEXT NOT NULL, imzacilar TEXT NOT NULL);
+  kdv INTEGER NOT NULL, dahil_goster INTEGER NOT NULL DEFAULT 1, kalemler TEXT NOT NULL, imzacilar TEXT NOT NULL,
+  islendi INTEGER NOT NULL DEFAULT 0);  -- fiyatları listeye: 0 geçerlilik tarihinde işlenecek, 1 işlendi, 2 işlenmesin
 CREATE TABLE IF NOT EXISTS kurul (id INTEGER PRIMARY KEY AUTOINCREMENT, rol TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, unvan TEXT NOT NULL DEFAULT '',
   yer TEXT NOT NULL DEFAULT '');  -- fiyat kararlarında kendiliğinden gelen imzacılar; yer: doğrudan temindeki görevi
 """
@@ -56,6 +57,8 @@ GRUP = {"firma": "Firma", "personel": "Personel", "kurum": "Kurum"}
 
 
 def oku(b):
+    if kararlari_isle(b):
+        b.commit()
     v = {t: [dict(r) for r in b.execute(f"SELECT * FROM {t} ORDER BY {sira}")] for t, sira in TABLOLAR.items()}
     for t, alanlar in JSON_ALAN.items():
         for k in v[t]:
@@ -417,7 +420,43 @@ def fiyatkarar_kaydet(b, v):
     imzacilar = imzaci_al(v, "imzacilar")
     if not imzacilar or imzacilar[0]["rol"] != "mudur":
         raise s.Hata("Kurula başkanlık eden müdürü seçin.")
-    return s.yaz(b, "fiyatkarar", v.get("id"), {**a, "kalemler": paket(kalemler), "imzacilar": paket(imzacilar)})
+    islendi, gecen = 2 if not v.get("listeye", not eski or eski["islendi"] != 2) else 0, {}
+    if eski and eski["islendi"] == 1 and not islendi:
+        onceki = json.loads(eski["kalemler"])
+        if (onceki, eski["kdv"], eski["gecerlilik"]) == (kalemler, a["kdv"], a["gecerlilik"]):
+            islendi = 1  # fiyat değişmedi: listede sonradan elle yapılan düzeltmeye dokunulmaz
+        elif eski["kdv"] == a["kdv"]:
+            gecen = {v["id"]: onceki}
+    kid = s.yaz(b, "fiyatkarar", v.get("id"), {**a, "kalemler": paket(kalemler), "imzacilar": paket(imzacilar), "islendi": islendi})
+    kararlari_isle(b, gecen)
+    return kid
+
+
+def kararlari_isle(b, gecen=None):
+    """Geçerlilik tarihi gelen kararların fiyatlarını atölyenin fiyat listesine yazar; listede olmayan ürün eklenir. -> değişiklik oldu mu
+
+    Aynı ürün için daha yeni bir karar işlenmişse onun fiyatı kalır. gecen: {karar no'su: önceden işlenmiş kalemler}; bunlar yeniden yazılmaz."""
+    sorgu, bugun = "FROM fiyatkarar WHERE islendi = 0 AND gecerlilik <= ?", (s.date.today().isoformat(),)
+    if not b.execute("SELECT 1 " + sorgu, bugun).fetchone():
+        return False
+    if not b.in_transaction:
+        b.execute("BEGIN IMMEDIATE")  # iki pencere aynı anda işlemesin
+    sira = lambda k: (k["gecerlilik"], k["karar_tarihi"], k["id"])
+    for k in sorted(b.execute("SELECT * " + sorgu, bugun).fetchall(), key=sira):
+        yeni = {s.sade(x["ad"]) for d in b.execute("SELECT * FROM fiyatkarar WHERE atolye_id = ? AND islendi = 1 AND id <> ?", (k["atolye_id"], k["id"])) if sira(d) > sira(k) for x in json.loads(d["kalemler"])}
+        urunler = {}
+        for u in b.execute("SELECT * FROM urun WHERE atolye_id = ? ORDER BY id", (k["atolye_id"],)):
+            urunler.setdefault(s.sade(u["ad"]), []).append(u)
+        for x in json.loads(k["kalemler"]) if k["atolye_id"] else ():
+            u = l.pop(0) if (l := urunler.get(s.sade(x["ad"]))) else None
+            if s.sade(x["ad"]) in yeni or x in (gecen or {}).get(k["id"], ()):
+                continue
+            # Atölyede oranı farklı ürün olabilir: karardaki tutarlara hangi oran uyuyorsa o kalır
+            sapma = lambda kdv: abs(x["haric"] * (100 + kdv) - x["dahil"] * 100)
+            kdv = u["kdv"] if u and (not x["dahil"] or sapma(u["kdv"]) <= sapma(k["kdv"])) else k["kdv"]
+            s.yaz(b, "urun", u and u["id"], {"atolye_id": k["atolye_id"], "ad": u["ad"] if u else x["ad"], "kdv": kdv, "haric": x["haric"], "dahil": x["dahil"] or round(x["haric"] * (100 + kdv) / 100)})
+        b.execute("UPDATE fiyatkarar SET islendi = 1 WHERE id = ?", (k["id"],))
+    return True
 
 
 KAYDET = {"fiyatkarar": fiyatkarar_kaydet, "kurul": kurul_kaydet, "sorumlu": sorumlu_kaydet, "gorevli": gorevli_kaydet, "satinalma": satinalma_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}

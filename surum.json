@@ -1,17 +1,17 @@
 {
- "surum": "1.26",
- "boyut": 10270963,
- "sha256": "dbc669c06a44cd915d70b8aea142e76a8d57dc8f7e0305d6f864fbcd3a4edb78",
+ "surum": "1.27",
+ "boyut": 10275018,
+ "sha256": "d6acf97d7a36cde6c6007d9d78d39bd815ce9e4c21a22eed7d6bd993f1e54ce3",
  "yenilikler": [
+  "Fiyat kararındaki yeni fiyatlar, geçerlilik tarihi gelince atölyenin fiyat listesine kendiliğinden işlenir; listede olmayan ürün eklenir.",
+  "Daha önce kaydedilen fiyat kararları da listeye işlendi; aynı ürün için en yeni karar geçerlidir.",
+  "Karar formunda fiyatların listeye işlenip işlenmeyeceği seçilebilir.",
   "İşyurdundan sorumlu 2. Müdür ve İdare Memuru bir kez seçilir; yeni fiyat kararı, doğrudan temin ve maliyette seçili gelir, değiştirilebilir.",
   "Fiyat listesi atölye atölye ayrı alınabilir; çıktısı panodaki sarı başlıklı tablo düzenindedir.",
   "Fiyat Listesi'ne Tabloya Dök düğmesi eklendi: aynı tabloyu Excel dosyası olarak verir.",
   "Doğrudan Temin'e Excel'den Al sekmesi eklendi: örnek dosya doldurulup seçilince dosyalar topluca eklenir.",
   "Doğrudan Temin'e Alım Dökümü sekmesi eklendi: hangi atölyeye neler alındığı, birim fiyatları ve toplam tutarı görülür, yazdırılır.",
   "Döküm 1, 2, 3, 6 aylık, yıllık, tek bir ay ya da seçilen iki tarih arası için alınabilir.",
-  "Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",
-  "Yönetici istediği zaman personel ekler; her bölüm için göremez, görür, düzenler ya da siler diye yetki seçer.",
-  "Yönetici hesabı oluşturulmadıkça program eskisi gibi şifresiz açılır.",
-  "Aktif İhaleler'de seçilen ihaleler, panoya asılan ihale takip çizelgesi biçiminde yazdırılabilir."
+  "Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır."
  ]
 }
