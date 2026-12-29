@@ -127,13 +127,11 @@ EK_SAYFA.fiyatkararlari = id => {
   return { b: a ? `${a.ad} Fiyat Kararları` : "Fiyat Kararları", a: "Satış fiyatları için yönetim kurulu kararları", yil: true, h: `<div class="arac"><div class="dugmeler">${ekDugme("fiyatkarar", `0|${a?.id || ""}`, "Yeni Fiyat Kararı")}${ekDugme("kurul", 0, "Karar İmzacıları", "kisi", "")}${sorumluDugme()}${silDugme}</div>${a ? '<a class="kucuk" href="#/fiyatkararlari">Bütün atölyeler</a>' : ""}</div>
     <section class="kart tablo">${liste("fiyatkarar", ["Atölye", "Karar No", "Karar Tarihi", "Geçerlilik Tarihi", "Ürünler", ">İşlem"], l.map(k => ({ id: k.id, h: `<td><a href="#/fiyatkarar/${k.id}"><b>${e(k.atolye)}</b></a></td><td>${k.karar_no ? e(kararNo(k)) : '<span class="soluk">Girilmedi</span>'}</td><td>${tarih(k.karar_tarihi)}</td><td>${tarih(k.gecerlilik)}</td><td>${e(k.kalemler.slice(0, 3).map(x => x.ad).join(", "))}${k.kalemler.length > 3 ? ` ve ${k.kalemler.length - 3} ürün daha` : ""}</td>${islem("fiyatkarar", k.id)}` })), hepsi.length ? "Bu yıla ait karar yok." : a ? "Bu atölye için henüz fiyat kararı yok." : "Henüz fiyat kararı yok.")}</section>` };
 };
-/** Kararın fiyatları atölyenin fiyat listesine geçti mi */
-const kararDurum = k => !k.atolye_id ? "" : `<p class="bilgi-kutu ekran">${k.islendi === 1 ? "Bu karardaki fiyatlar atölyenin fiyat listesine işlendi." : k.islendi ? "Bu karardaki fiyatlar fiyat listesine işlenmedi. İşlensin isterseniz Kararı Düzenle'den seçin." : `Bu karardaki fiyatlar ${tarih(k.gecerlilik)} tarihinde fiyat listesine kendiliğinden işlenecek.`} <a href="#/atolye/${k.atolye_id}">Atölyenin fiyatları</a></p>`;
 EK_SAYFA.fiyatkarar = id => {
   const k = bulK("fiyatkarar", id);
   if (!k) return yok("Fiyat kararı");
   return { b: `${k.atolye} Fiyat Kararı`, a: `Karar no ${kararNo(k)}, ${tarih(k.gecerlilik)} tarihinden itibaren geçerli`, h: `<div class="arac ekran"><div class="dugmeler"><button class="birincil" data-yazdir>${ik("yazici")}Çıktı Al</button>${ekDugme("fiyatkarar", k.id, "Kararı Düzenle", "kalem", "")}</div><a class="kucuk" href="#/fiyatkararlari${k.atolye_id ? "/" + k.atolye_id : ""}">${k.atolye_id ? "Bu atölyenin kararları" : "Tüm kararlar"}</a></div>
-    ${kararDurum(k)}<style>@page{size:A4 portrait;margin:0}</style><div class="evrak-alan"><article class="evrak karar">${kararBelgesi(k)}</article></div>` };
+    <style>@page{size:A4 portrait;margin:0}</style><div class="evrak-alan"><article class="evrak karar">${kararBelgesi(k)}</article></div>` };
 };
 
 // ---------- formlar ----------
@@ -172,14 +170,13 @@ EK_FORM.fiyatkarar = (id, atolyeId) => {
     kutu("gecerlilik", "Fiyatların Geçerlilik Tarihi", k.gecerlilik, { tur: "date", zorunlu: 1 }) + kutu("kdv", "KDV Oranı (%)", k.kdv, { mono: 1, zorunlu: 1, ek: 'inputmode="numeric"' }) +
     satirKutu("kararkalem", "Ürünler ve Yeni Fiyatlar", [["ad", "Cinsi", "2fr"], ["haric", "KDV Hariç (TL)", "1fr", "para"], ["dahil", "KDV Dâhil (TL)", "1fr", "para"]], k.kalemler) +
     `<p class="bilgi-kutu">Ürünler atölyenin fiyat listesinden gelir. KDV dâhil fiyatı yazınca KDV hariç fiyat hesaplanır; kuruş farkı varsa sonra KDV hariç fiyatı elle düzeltebilirsiniz.</p>` +
-    secKutu("listeye", "Fiyatlar Atölyenin Fiyat Listesine İşlensin mi?", secenek("1", "Evet, geçerlilik tarihinde işlensin", k.islendi !== 2) + secenek("", "Hayır, yalnız karar olarak kalsın", k.islendi === 2), { genis: 1 }) +
     secKutu("dahil_goster", "Kararda KDV Dâhil Fiyat Sütunu", secenek("1", "Görünsün", !!k.dahil_goster) + secenek("", "Görünmesin", !k.dahil_goster), { genis: 1 }) +
     kutu("gundem", "Toplantının Konusu (“… hakkında karar almak üzere toplandı” diye devam eder)", k.gundem, { genis: 1, cok: 1, zorunlu: 1 }) + kutu("metin", "Karar Metni", k.metin, { genis: 1, cok: 1, zorunlu: 1, ek: 'rows="5"' }) +
     `<div class="bolum"><span class="etiket">İmzacılar</span>${KARAR_ROL.map(r => imzaSatir(r, kisi(r), kisiler)).join("")}<p class="bilgi-kutu" id="sef-not" hidden></p></div>`,
     async (x, kid) => {
       const atolye = eski ? eski.atolye_id : +x.atolye.value;
       if (!eski && !atolye) { x.atolye.focus(); throw new Error("Atölye seçin."); }
-      const yeni = await kaydetEk("fiyatkarar", { id: kid || +id || null, atolye_id: atolye, ...oku(x, "karar_tarihi", "karar_no", "gecerlilik", "gundem", "metin"), kdv: tamSayi(x, "kdv", "KDV oranı"), dahil_goster: !!x.dahil_goster.value, listeye: !!x.listeye.value, kalemler: satirOku(x, "kararkalem"), imzacilar: imzaOku(x, KARAR_ROL) });
+      const yeni = await kaydetEk("fiyatkarar", { id: kid || +id || null, atolye_id: atolye, ...oku(x, "karar_tarihi", "karar_no", "gecerlilik", "gundem", "metin"), kdv: tamSayi(x, "kdv", "KDV oranı"), dahil_goster: !!x.dahil_goster.value, kalemler: satirOku(x, "kararkalem"), imzacilar: imzaOku(x, KARAR_ROL) });
       if (!eski) location.hash = "#/fiyatkarar/" + yeni;
       return yeni;
     }, { kur: x => {
