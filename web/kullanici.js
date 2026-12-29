@@ -4,7 +4,7 @@
 // ---------- yetki ----------
 const GOR = 1, DUZENLE = 2, SIL = 3, DUZEY_ADI = ["Göremez", "Görür", "Ekler, düzenler", "Siler de"];
 const TUR_BOLUM = { rehber: "rehber", atolye: "atolyeler", urun: "atolyeler", maliyet: "maliyetler", ihale: "ihaleler", notlar: "notlar", gorevli: "temin", temin: "temin", fiyatkarar: "fiyatkararlari" };   // kalanlar "genel"
-const EK_BOLUM = { ...TUR_BOLUM, maliyetyeni: "maliyetler", teslim: "ihaleler", tamamla: "ihaleler", not: "notlar", notatasi: "notlar", satinalma: "temin", teminfiyat: "temin", kurul: "fiyatkararlari", firmayap: "genel" };
+const EK_BOLUM = { ...TUR_BOLUM, maliyetyeni: "maliyetler", teslim: "ihaleler", tamamla: "ihaleler", not: "notlar", notatasi: "notlar", satinalma: "temin", sorumlu: "temin", teminfiyat: "temin", kurul: "fiyatkararlari", firmayap: "genel" };
 const yoneticiMi = () => !V.kullanici || V.kullanici.yonetici;
 const duzey = bolum => yoneticiMi() ? SIL : V.kullanici.yetki[bolum] || 0;
 const sayfaIzni = sayfa => { const m = BOLUM.find(b => b.h === sayfa || b.alt.includes(sayfa)); return m ? duzey(m.h) >= GOR : !["yedek", "kullanicilar"].includes(sayfa) || yoneticiMi(); };

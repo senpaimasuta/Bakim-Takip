@@ -17,8 +17,8 @@ function secilecekler() {
   for (const a of V.atolye) for (const k of [a.sef, a.yedek1, a.yedek2].map(atolyeKisi)) if (k.ad && !var_.has(kisiKey(k.ad))) { var_.add(kisiKey(k.ad)); l.push({ ...k, d: JSON.stringify(k) }); }
   return alfabe(l);
 }
-/** Kişi listesi. Aynı kişi iki unvanla kayıtlı olabilir, bu yüzden unvan da yazılır. secili: personel kaydının no'su */
-const kisiSec = (kisiler, ad, etiket, secili) => secKutu(ad, etiket, secenek("", "Seçin", false) + kisiler.map(k => secenek(e(k.d), k.unvan ? `${k.ad} (${k.unvan})` : k.ad, !!k.id && k.id === secili)).join(""));
+/** Kişi listesi. Aynı kişi iki unvanla kayıtlı olabilir, bu yüzden unvan da yazılır. secili: personel kaydının no'su ya da listedeki d değeri */
+const kisiSec = (kisiler, ad, etiket, secili) => secKutu(ad, etiket, secenek("", "Seçin", false) + kisiler.map(k => secenek(e(k.d), k.unvan ? `${k.ad} (${k.unvan})` : k.ad, !!secili && k.d === String(secili))).join(""));
 const kisiOku = alan => alan.value[0] === "{" ? JSON.parse(alan.value) : +alan.value || 0;
 const SATINALMA = ["Başkan", "1. Üye", "2. Üye"], satinalma = () => [1, 2, 3].map(n => V.gorevli.find(k => k.satinalma === n));
 const kurumMuduru = () => V.gorevli.find(k => /kurumu? müdürü(?! yard)/.test(kisiKey(k.unvan)));
@@ -100,7 +100,7 @@ function evrakYardim(t) {
 }
 
 // ---------- sayfalar ----------
-const teminSekme = acik => sekmeler("temin", [["", "evrak", `Dosyalar (${V.temin.length})`], ["/dokum", "para", "Alım Dökümü"], ["/personel", "kisi", `Personel (${V.gorevli.length})`]], acik);
+const teminSekme = acik => sekmeler("temin", [["", "evrak", `Dosyalar (${V.temin.length})`], ["/dokum", "para", "Alım Dökümü"], ["/personel", "kisi", `Personel (${V.gorevli.length})`], ["/excel", "excel", "Excel'den Al"]], acik);
 const eskidenAl = () => `<button type="button" id="temin-al">${ik("geri")}Eski Sayfadan Al</button>`;
 
 EK_SONUC.temin = () => {
@@ -112,9 +112,12 @@ EK_SONUC.temin = () => {
   }), V.temin.length ? "Bu seçime uyan dosya yok." : "Henüz doğrudan temin dosyası yok.")}</section>`;
 };
 
-EK_SAYFA.temin = a => a === "dokum" ? dokumSayfasi() : a === "personel"
-  ? { b: "Doğrudan Temin", a: "Evraklarda imzası olan personel", h: teminSekme("/personel") + `<div class="arac"><div class="dugmeler">${ekDugme("gorevli", 0, "Personel Ekle")}${ekDugme("satinalma", 0, "Satın Alma Personelini Seç", "kisi", "")}${eskidenAl()}${silDugme}</div></div>
+EXCEL_AL.temin = { tur: ["temin"], ne: "doğrudan temin", dosya: "malzeme listesinin olduğu dosyayı",
+  anlat: "Doğrudan temin dosyalarınızı Excel'den topluca ekler. Önce örnek dosyayı indirip doldurun, sonra seçin. Her malzeme bir satırdır; numarası, tarihi ve atölyesi aynı olan satırlar tek dosya olur. Kendi Excel listeniz de olur: içinde Malzeme ve Miktar başlıklı sütunlar bulunması yeter, okunamayan yerler aşağıda yazılır. Görevliler, yeni dosyadaki gibi kendiliğinden gelir." };
+EK_SAYFA.temin = a => a === "dokum" ? dokumSayfasi() : a === "excel" ? { b: "Doğrudan Temin", a: "Excel dosyasındaki malzemeleri programa alır", h: teminSekme("/excel") + excelKart("temin", EXCEL_AL.temin, `<a class="dugme" href="/api/liste?tur=temin" download>${ik("excel")}Örnek Dosyayı İndir</a>`) } : a === "personel"
+  ? { b: "Doğrudan Temin", a: "Evraklarda imzası olan personel", h: teminSekme("/personel") + `<div class="arac"><div class="dugmeler">${ekDugme("gorevli", 0, "Personel Ekle")}${ekDugme("satinalma", 0, "Satın Alma Personelini Seç", "kisi", "")}${sorumluDugme()}${eskidenAl()}${silDugme}</div></div>
       <section class="kart"><h2>Satın Alma Personeli</h2><dl class="bilgi">${satinalma().map((k, i) => `<div><dt>${SATINALMA[i]}</dt><dd>${k ? `<b>${e(k.ad)}</b><br><span class="kucuk">${e(k.unvan)}</span>` : '<span class="soluk">Seçilmedi</span>'}</dd></div>`).join("")}</dl><p class="soluk kucuk">Yeni doğrudan temin dosyasında alım yapacak görevliler olarak bu sırayla gelir.</p></section>
+      <section class="kart"><h2>İşyurdundan Sorumlu 2. Müdür ve İdare Memuru</h2><dl class="bilgi">${SORUMLU.map(r => { const k = V.kurul.find(x => x.rol === r.rol); return `<div><dt>${r.ad}</dt><dd>${k ? `<b>${e(k.ad)}</b><br><span class="kucuk">Doğrudan teminde: ${SORUMLU_YER[k.yer] || "gelmez"}</span>` : '<span class="soluk">Seçilmedi</span>'}</dd></div>`; }).join("")}</dl><p class="soluk kucuk">Yeni fiyat kararı, doğrudan temin ve maliyette kendiliğinden seçili gelir; her birinde değiştirebilirsiniz. Kayıtlı olanlar değişmez.</p></section>
       <section class="kart tablo">${liste("gorevli", ["Sıra", "Ad Soyad", "Unvan", ">İşlem"], alfabe(V.gorevli).map((k, i) => ({ id: k.id, h: `<td>${i + 1}</td><td><b>${e(k.ad)}</b></td><td>${e(k.unvan) || "-"}</td>${islem("gorevli", k.id)}` })), "Henüz personel yok. Ekledikleriniz dosyalarda görevli olarak seçilir.")}</section>` }
   : { b: "Doğrudan Temin", a: "Lüzum müzekkeresinden muayene kabule kadar evraklar", yil: true, h: teminSekme("") + `<div class="arac"><div class="dugmeler">${ekDugme("temin", 0, "Yeni Doğrudan Temin")}${eskidenAl()}${silDugme}</div></div>` + araKutu("temin", "Doğrudan temin no, atölye, malzeme, firma") };
 
@@ -199,7 +202,9 @@ EK_FORM.temin = id => {
   const son = V.temin.reduce((a, b) => !a || b.id > a.id ? b : a, null), g = V.bugun;   // ihale yetkilisi ve alım görevlileri personelden, talep eden ile muayene üyeleri atölyeden, kalanlar ve bütçe tertibi son dosyadan gelir
   const alim = satinalma(), mudur = kurumMuduru();
   const t = bulK("temin", id) || { t1: g, son: g, ty: "", tp: "", t2: "", t3: "", tertip: son?.tertip, yer: "", no: "", gorevliler: { ...son?.gorevliler, ...(mudur && { mudur: mudur.id }), ...(alim.some(Boolean) && Object.fromEntries(alim.map((k, i) => ["alim" + i, k?.id || 0]))), talep: 0, asil1: 0, asil2: 0 }, firmalar: ["", "", ""], kalemler: [] };
-  const kisiler = secilecekler(), buAtolye = V.atolye.find(a => kisiKey(a.ad) === kisiKey(t.yer)), diger = !buAtolye && (t.yer || !V.atolye.length);
+  const kisiler = secilecekler();
+  if (!+id) sorumluYerlestir(t.gorevliler, kisiler);
+  const buAtolye = V.atolye.find(a => kisiKey(a.ad) === kisiKey(t.yer)), diger = !buAtolye && (t.yer || !V.atolye.length);
   const sec = (ad, etiket) => kisiSec(kisiler, ad, etiket, t.gorevliler[ad]), gun = (ad, etiket) => kutu(ad, etiket, t[ad], { tur: "date" });
   formAc(+id ? "Dosya Bilgilerini Düzenle" : "Yeni Doğrudan Temin", kutu("no", "Doğrudan Temin No", t.no, { not: " ", ek: 'placeholder="Yalnız sıra: 1, 2, 3"' }) + kutu("tertip", "Bütçe Tertibi", t.tertip) + secKutu("atolye", "Hangi Atölye İçin", secenek("", "Seçin", false) + V.atolye.map(a => secenek(a.id, a.ad, a === buAtolye)).join("") + secenek("diger", "Diğer (elle yazılacak)", diger), { genis: 1, zorunlu: 1 }) + kutu("yer", "Ne İçin İstenildiği", t.yer, { genis: 1, zorunlu: 1 }) +
     satirKutu("teminkalem", "Talep Edilen Malzemeler", [["ad", "Cinsi ve Nev’i", "2fr"], ["miktar", "Miktar", "1fr", "sayi"], ["birim", "Birim", "1fr"], ["sira", "", "", "gizli"]], t.kalemler.map((k, sira) => ({ ...k, sira }))) +

@@ -40,6 +40,10 @@ const KARAR_ROL = [
   { rol: "sef", ad: "Atölye Şefi", unvan: "" },
 ];
 const KURUL_ROL = KARAR_ROL.filter(r => r.ara);
+/** İşyurdundan sorumlu 2. Müdür ve İdare Memuru. Kurul kaydındaki aynı kişilerdir; ayrıca doğrudan temindeki yerleri (yer) tutulur. */
+const SORUMLU = KARAR_ROL.filter(r => r.rol === "mudur2" || r.rol === "idare");
+const SORUMLU_YER = { mudur: "İhale yetkilisi", alim0: "Alım yapacak görevliler, Başkan", alim1: "Alım yapacak görevliler, 1. üye", alim2: "Alım yapacak görevliler, 2. üye", asil0: "Muayene kabul, Başkan", yedek0: "Muayene kabul, 1. yedek", yedek1: "Muayene kabul, 2. yedek", yedek2: "Muayene kabul, 3. yedek" };
+const sorumluDugme = () => ekDugme("sorumlu", 0, "2. Müdür ve İdare Memurunu Seç", "kisi", "");
 /** Rehberdeki "ALİ VELİ ÖRNEK" kararda "Ali Veli ÖRNEK" yazılır */
 const adYaz = ad => ad !== ad.toLocaleUpperCase("tr") ? ad : ad.trim().split(/\s+/).map((k, i, l) => i === l.length - 1 ? k : k[0] + k.slice(1).toLocaleLowerCase("tr")).join(" ");
 /** Kayıtlardaki herkes, kişi başına bir satır: personel, maliyet imzaları, atölye görevlileri, rehberdeki personel, önceki kararlar */
@@ -61,6 +65,22 @@ function kurulUyesi(r) {
   const k = [...V.gorevli, ...V.maliyet.flatMap(m => m.imzalar.map(i => ({ ad: i.ad, unvan: i.gorev })))].find(k => r.ara.test(kisiKey(k.unvan)));
   if (k) return { ad: adYaz(k.ad), unvan: r.unvan };
   return sonKarar(x => x.imzacilar.some(i => i.rol === r.rol))?.imzacilar.find(i => i.rol === r.rol) || { ad: "", unvan: r.unvan };
+}
+/** Yeni doğrudan temin dosyasının görevlilerine sorumluları yerleştirir. Aynı komisyonda ikinci kez geçiyorsa eski yeri boşalır. */
+function sorumluYerlestir(g, kisiler) {
+  for (const s of V.kurul.filter(k => k.yer)) {
+    const ara = SORUMLU.find(r => r.rol === s.rol).ara, ayni = kisiler.filter(k => kisiKey(k.ad) === kisiKey(s.ad)), grup = s.yer.replace(/\d$/, "").replace("yedek", "asil");
+    let kisi = ayni.find(k => ara.test(kisiKey(k.unvan))) || ayni[0];
+    if (!kisi) kisiler.push(kisi = { ad: s.ad, unvan: s.unvan, d: JSON.stringify({ ad: s.ad, unvan: s.unvan }) });
+    for (const y in g) if (y.replace(/\d$/, "").replace("yedek", "asil") === grup && g[y] && kisiKey(kisiler.find(k => k.d === String(g[y]))?.ad || "") === kisiKey(s.ad)) g[y] = 0;
+    g[s.yer] = kisi.d;
+  }
+}
+/** Yeni maliyetin imzaları: görevi 2. Müdür ya da İdare Memuru olan satıra seçilen sorumlu yazılır */
+function sorumluImza(l) {
+  const secilen = V.kurul.filter(k => SORUMLU.some(r => r.rol === k.rol));
+  if (!l?.length) return secilen.map(k => ({ ad: k.ad, gorev: k.unvan }));
+  return l.map(i => { const r = SORUMLU.find(r => r.ara.test(kisiKey(i.gorev))), k = r && secilen.find(x => x.rol === r.rol); return k ? { ...i, ad: k.ad } : i; });
 }
 function imzaSatir(r, k, kisiler, izin = true) {
   const var_ = kisiler.some(x => kisiKey(x.ad) === kisiKey(k.ad || ""));
@@ -104,7 +124,7 @@ EK_SAYFA.fiyatkararlari = id => {
   const a = id && bulK("atolye", id);
   if (id && !a) return yok("Atölye");
   const hepsi = V.fiyatkarar.filter(k => !a || k.atolye_id === a.id), l = hepsi.filter(k => k.karar_tarihi.startsWith(yil));
-  return { b: a ? `${a.ad} Fiyat Kararları` : "Fiyat Kararları", a: "Satış fiyatları için yönetim kurulu kararları", yil: true, h: `<div class="arac"><div class="dugmeler">${ekDugme("fiyatkarar", `0|${a?.id || ""}`, "Yeni Fiyat Kararı")}${ekDugme("kurul", 0, "Karar İmzacıları", "kisi", "")}${silDugme}</div>${a ? '<a class="kucuk" href="#/fiyatkararlari">Bütün atölyeler</a>' : ""}</div>
+  return { b: a ? `${a.ad} Fiyat Kararları` : "Fiyat Kararları", a: "Satış fiyatları için yönetim kurulu kararları", yil: true, h: `<div class="arac"><div class="dugmeler">${ekDugme("fiyatkarar", `0|${a?.id || ""}`, "Yeni Fiyat Kararı")}${ekDugme("kurul", 0, "Karar İmzacıları", "kisi", "")}${sorumluDugme()}${silDugme}</div>${a ? '<a class="kucuk" href="#/fiyatkararlari">Bütün atölyeler</a>' : ""}</div>
     <section class="kart tablo">${liste("fiyatkarar", ["Atölye", "Karar No", "Karar Tarihi", "Geçerlilik Tarihi", "Ürünler", ">İşlem"], l.map(k => ({ id: k.id, h: `<td><a href="#/fiyatkarar/${k.id}"><b>${e(k.atolye)}</b></a></td><td>${k.karar_no ? e(kararNo(k)) : '<span class="soluk">Girilmedi</span>'}</td><td>${tarih(k.karar_tarihi)}</td><td>${tarih(k.gecerlilik)}</td><td>${e(k.kalemler.slice(0, 3).map(x => x.ad).join(", "))}${k.kalemler.length > 3 ? ` ve ${k.kalemler.length - 3} ürün daha` : ""}</td>${islem("fiyatkarar", k.id)}` })), hepsi.length ? "Bu yıla ait karar yok." : a ? "Bu atölye için henüz fiyat kararı yok." : "Henüz fiyat kararı yok.")}</section>` };
 };
 EK_SAYFA.fiyatkarar = id => {
@@ -119,6 +139,19 @@ EK_FORM.kurul = () => {
   const kisiler = kararKisileri();
   formAc("Karar İmzacıları", `<p class="bilgi-kutu">Yeni fiyat kararlarında bu kişiler kendiliğinden seçili gelir. Kararın içinde yine değiştirebilirsiniz; kayıtlı kararlar değişmez.</p><div class="bolum">${KURUL_ROL.map(r => imzaSatir(r, kurulUyesi(r), kisiler, false)).join("")}</div>`,
     x => kaydetEk("kurul", { uyeler: imzaOku(x, KURUL_ROL) }), { kur: x => imzaKur(x, kisiler) });
+};
+EK_FORM.sorumlu = () => {
+  const kisiler = kararKisileri(), alim = satinalma(), uye = SORUMLU.map(kurulUyesi), dolu = [];
+  /** İlk açılışta önerilen yer: satın alma personelindeyse oradaki yeri, değilse boş olan ilk yer */
+  const yer = SORUMLU.map((r, i) => {
+    const kayit = V.kurul.find(k => k.rol === r.rol), n = alim.findIndex(k => k && kisiKey(k.ad) === kisiKey(uye[i].ad));
+    const y = kayit?.yer || (V.kurul.some(k => k.yer) ? "" : n >= 0 ? "alim" + n : (r.rol === "mudur2" ? ["alim0", "asil0"] : ["asil0", "alim1", "yedek0"]).find(y => !dolu.includes(y) && !(y.startsWith("alim") && alim[y.slice(4)])) || "");
+    dolu.push(y);
+    return y;
+  });
+  formAc("İşyurdundan Sorumlu 2. Müdür ve İdare Memuru", `<p class="bilgi-kutu">Seçtiğiniz kişiler yeni fiyat kararı, doğrudan temin ve maliyette kendiliğinden seçili gelir. Her birinin içinde yine değiştirebilirsiniz; kayıtlı olanlar değişmez.</p>` + SORUMLU.map((r, i) => `<div class="bolum">${imzaSatir(r, uye[i], kisiler, false)}</div>` +
+    secKutu("yer_" + r.rol, `${r.ad}, doğrudan teminde nereye gelsin?`, secenek("", "Kendiliğinden gelmesin", !yer[i]) + Object.entries(SORUMLU_YER).map(([d, m]) => secenek(d, m, d === yer[i])).join(""), { genis: 1 })).join("") + `<p class="bilgi-kutu">Seçtiğiniz yerde Satın Alma Personeli'nden biri varsa yeni dosyada onun yerine buradaki kişi gelir.</p>`,
+    x => kaydetEk("sorumlu", { uyeler: imzaOku(x, SORUMLU).map(k => ({ ...k, yer: x["yer_" + k.rol].value })) }), { kur: x => imzaKur(x, kisiler) });
 };
 EK_FORM.fiyatkarar = (id, atolyeId) => {
   const eski = bulK("fiyatkarar", id), kisiler = kararKisileri();

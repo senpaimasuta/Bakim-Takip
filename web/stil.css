@@ -388,6 +388,9 @@ textarea { min-height: 64px; resize: vertical; }
 .evrak.pano { padding: 8mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; font: 700 11px/1.25 Calibri, Carlito, Arial, sans-serif; }
 .pano table { margin: 0 0 11px; table-layout: fixed; border: 2px solid #000; break-inside: avoid; } .pano td { padding: 0 4px; font-weight: 700; vertical-align: middle; overflow-wrap: anywhere; } .pano tr { height: 15.5px; }
 .pano .baslik td { font-size: 13px; text-align: center; } .pano .sari td { background: #ff0; } .pano .yesil td { background: #c6e0b4; } .pano .kirmizi-z { background: #f00; } .pano .turuncu { background: #f4b084; }
+.pano.fiyat { font: 11.5px/1.25 "Times New Roman", serif; } .pano.fiyat h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 13px; } .pano.fiyat td { font-weight: 400; } .pano.fiyat .baslik td { font-size: 12px; font-weight: 700; } .pano.fiyat .ust-ad td { font-size: .9em; } .pano.fiyat .r { white-space: nowrap; overflow-wrap: normal; }
+.pano.fiyat.tek { display: block; font-size: 14px; } .pano.fiyat.tek h2 { font-size: 15px; margin-bottom: 14px; } .pano.fiyat.tek .baslik td { font-size: 15px; } .pano.fiyat.tek td { padding: 3px 6px; } .pano.fiyat.tek section + section { margin-top: 40px; }
+@media print { .pano.fiyat.tek section + section { break-before: page; margin-top: 0; } .pano.fiyat.tek table { break-inside: auto; } .pano.fiyat tr { break-inside: avoid; } }
 @media print { .evrak-alan { overflow: visible; } .evrak, .evrak.yatay { width: auto; margin: 0; box-shadow: none; } }
 @media (max-width: 600px) { .uc-alan { grid-template-columns: minmax(0, 1fr); } }
 @media print { .dokum tfoot { display: table-row-group; } .dokum td { white-space: normal; } .dokum .sag, .dokum .dar-hucre { white-space: nowrap; } }   /* toplam her sayfada yinelenmesin */
