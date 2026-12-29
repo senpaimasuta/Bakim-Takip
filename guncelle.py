@@ -19,12 +19,11 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.27"
+SURUM = "1.28"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
-    ("1.27", "2026-12-29", ["Fiyat kararındaki yeni fiyatlar, geçerlilik tarihi gelince atölyenin fiyat listesine kendiliğinden işlenir; listede olmayan ürün eklenir.",
-                            "Daha önce kaydedilen fiyat kararları da listeye işlendi; aynı ürün için en yeni karar geçerlidir.",
-                            "Karar formunda fiyatların listeye işlenip işlenmeyeceği seçilebilir."]),
+    ("1.28", "2026-12-29", ["Fiyat kararları yeniden yalnız belge olarak kaydedilir, atölyenin fiyat listesini değiştirmez (1.27'deki değişiklik geri alındı).",
+                            "1.27'nin değiştirdiği fiyatlar güncellemeden önceki haline döner; sonradan elle değiştirilen fiyatlara dokunulmaz."]),
     ("1.26", "2026-12-29", ["İşyurdundan sorumlu 2. Müdür ve İdare Memuru bir kez seçilir; yeni fiyat kararı, doğrudan temin ve maliyette seçili gelir, değiştirilebilir.",
                             "Fiyat listesi atölye atölye ayrı alınabilir; çıktısı panodaki sarı başlıklı tablo düzenindedir.",
                             "Fiyat Listesi'ne Tabloya Dök düğmesi eklendi: aynı tabloyu Excel dosyası olarak verir.",

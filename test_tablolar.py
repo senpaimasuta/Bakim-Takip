@@ -1,9 +1,9 @@
 """Fiyat listesi tablosu, Excel'den doğrudan temin ve sorumlu kişilerin testleri. Bütün ad ve numaralar uydurmadır."""
 import io
+import json
 import unittest
 from contextlib import closing
-from datetime import date, datetime, timedelta
-from unittest import mock
+from datetime import date, datetime
 
 import test_sunucu as t  # geçici Veri klasörünü kurar
 import isyurdu
@@ -73,49 +73,42 @@ class Tablolar(unittest.TestCase):
         self.assertEqual((f.sheetnames, [h for r in d.active.iter_rows(min_row=3, values_only=True) for h in r]), (["Kantin Atölyesi"], ["KANTİN ATÖLYESİ (KDV %10)", None, None, None, None, "KDV HARİÇ", "KDV (%10)", "KDV DAHİL", "Çay", 7.27, .727, 7.997, "Gömlek", 454.55, 45.45, 500]))
         self.red("/api/liste?tur=urun&atolye=999", None, "Atölye bulunamadı")
 
-    def test_karar_fiyat_listesine_islenir(self):
+    def test_1_27_geri_alinir(self):
         a = self.tamam("/api/atolye", {"ad": "Karar Atölyesi"})["id"]
-        for ad, kdv, h, d in (("Çay", 10, 727, 800), ("Ekmek", 1, 990, 1000), ("Kalan", 10, 100, 110)):
-            self.tamam("/api/urun", {"atolye_id": a, "ad": ad, "kdv": kdv, "haric": h, "dahil": d})
-        def karar(gecerlilik, *kalemler, **k):
-            return self.tamam("/api/fiyatkarar", {"atolye_id": a, "karar_tarihi": gecerlilik, "gecerlilik": gecerlilik, "gundem": "g", "metin": "m", "kdv": 10, "dahil_goster": True, "imzacilar": [{"rol": "mudur", "ad": "M", "unvan": "U"}],
-                                                  "kalemler": [{"ad": ad, "haric": h, "dahil": d} for ad, h, d in kalemler], **k})["id"]
+        for ad, h, d in (("Çay", 727, 800), ("Ekmek", 990, 1000), ("Kalan", 100, 110), ("Reçel", 500, 550)):
+            self.tamam("/api/urun", {"atolye_id": a, "ad": ad, "kdv": 10, "haric": h, "dahil": d})
+        def karar(*kalemler):
+            return self.tamam("/api/fiyatkarar", {"atolye_id": a, "karar_tarihi": "2026-12-20", "gecerlilik": "2026-12-25", "gundem": "g", "metin": "m", "kdv": 10, "dahil_goster": False, "imzacilar": [{"rol": "mudur", "ad": "M", "unvan": "U"}],
+                                                  "kalemler": [{"ad": ad, "haric": h, "dahil": d} for ad, h, d in kalemler]})["id"]
         fiyat = lambda: {u["ad"]: (u["kdv"], u["haric"], u["dahil"]) for u in self.liste("urun")}
-        durum = lambda i: next(k["islendi"] for k in self.liste("fiyatkarar") if k["id"] == i)
-        gun = lambda n: (sunucu.date.today() + timedelta(n)).isoformat()
-        i = karar(gun(-10), ("ÇAY ", 909, 1000), ("Ekmek", 1188, 1200), ("Kahve", 1818, 2000))
-        self.assertEqual(fiyat(), {"Çay": (10, 909, 1000), "Ekmek": (1, 1188, 1200), "Kalan": (10, 100, 110), "Kahve": (10, 1818, 2000)})
-        self.assertEqual(durum(i), 1)
-        karar(gun(-20), ("Çay", 1, 2), ("Eski", 100, 110))  # sonradan girilen eski karar yeni fiyatı bozmaz
-        self.assertEqual((fiyat()["Çay"], fiyat()["Eski"]), ((10, 909, 1000), (10, 100, 110)))
-        # Listede elle yapılan düzeltme, kararın yazısı ya da başka ürünü değişince durur
-        cay = next(u for u in self.liste("urun") if u["ad"] == "Çay")
-        self.tamam("/api/urun", {**cay, "haric": 1000, "dahil": 1100})
-        kalem = [("ÇAY ", 909, 1000), ("Ekmek", 1188, 1200), ("Kahve", 1818, 2000)]
-        karar(gun(-10), *kalem, id=i, metin="yeni")
-        self.assertEqual((fiyat()["Çay"], durum(i)), ((10, 1000, 1100), 1))
-        karar(gun(-10), *kalem[:2], ("Kahve", 2727, 3000), id=i)
-        self.assertEqual((fiyat()["Çay"], fiyat()["Kahve"]), ((10, 1000, 1100), (10, 2727, 3000)))
-        # İleri tarihli karar günü gelince, işlenmesin denen hiç işlenmez; KDV dâhili boş olan hesaplanır
-        i = karar(gun(3), ("Çay", 1500, 0), dahil_goster=False)
-        j = karar(gun(-1), ("Kalan", 900, 990), listeye=False)
-        self.assertEqual((fiyat()["Çay"], fiyat()["Kalan"], durum(i), durum(j)), ((10, 1000, 1100), (10, 100, 110), 0, 2))
-        class Sonra(sunucu.date):
-            @classmethod
-            def today(cls):
-                return date.fromisoformat(gun_3)
-        gun_3 = gun(3)
-        with mock.patch.object(sunucu, "date", Sonra):
-            self.assertEqual((fiyat()["Çay"], durum(i)), ((10, 1500, 1650), 1))
-            self.assertEqual(self.tablo(str(a))[2].active["B4"].value, "KDV HARİÇ")
-        self.assertEqual(fiyat()["Kalan"], (10, 100, 110))
-        # 1.26'dan kalan kararlar: alan yok, ilk açılışta en yenisi geçerli olacak biçimde işlenir
-        with closing(sunucu.baglan()) as b, b:
-            b.execute("ALTER TABLE fiyatkarar DROP COLUMN islendi")
-            b.execute("UPDATE urun SET haric = 1, dahil = 1")
+        once = fiyat()
+        karar(("ÇAY", 909, 1000), ("Ekmek", 1188, 1200), ("Kahve", 1818, 2000), ("Reçel", 600, 0))
+        self.assertEqual(fiyat(), once)  # karar listeyi değiştirmez
+        for y in sunucu.YEDEKLER.glob("guncelleme-oncesi-*.db"):
+            y.unlink()
+        sunucu.yedekle(sunucu.YEDEKLER / "guncelleme-oncesi-2026-12-29-133000.db")
+        with closing(sunucu.baglan()) as b, b:  # 1.27'nin yaptığı ve sonra elle yapılanlar
+            b.execute("ALTER TABLE fiyatkarar ADD COLUMN islendi INTEGER NOT NULL DEFAULT 0")
+            b.execute("UPDATE fiyatkarar SET islendi = 1")
+            b.execute("UPDATE urun SET haric = 909, dahil = 1000 WHERE ad = 'Çay'")
+            b.execute("UPDATE urun SET haric = 2000, dahil = 2200 WHERE ad = 'Ekmek'")
+            b.execute("UPDATE urun SET haric = 600, dahil = 660 WHERE ad = 'Reçel'")
+            b.executemany("INSERT INTO urun (atolye_id, ad, kdv, haric, dahil) VALUES (?, ?, 10, ?, ?)", [(a, "Kahve", 1818, 2000), (a, "Elle", 10, 11)])
         sunucu.hazirla()
-        self.assertEqual((fiyat()["Kahve"], fiyat()["Kalan"], fiyat()["Çay"]), ((10, 2727, 3000), (10, 900, 990), (10, 909, 1000)))
-        self.assertTrue(list(sunucu.YEDEKLER.glob("guncelleme-oncesi-*.db")))
+        beklenen = {**once, "Ekmek": (10, 2000, 2200), "Elle": (10, 10, 11)}
+        self.assertEqual(fiyat(), beklenen)
+        self.assertNotIn("islendi", self.liste("fiyatkarar")[0])
+        self.assertEqual(json.dumps(self.liste("fiyatkarar")[0]["kalemler"]).count("haric"), 4)
+        sunucu.hazirla()
+        self.assertEqual(fiyat(), beklenen)
+
+    def test_1_27_yedeksiz(self):
+        for y in sunucu.YEDEKLER.glob("guncelleme-oncesi-*.db"):
+            y.unlink()
+        with closing(sunucu.baglan()) as b, b:
+            b.execute("ALTER TABLE fiyatkarar ADD COLUMN islendi INTEGER NOT NULL DEFAULT 0")
+        sunucu.hazirla()
+        self.assertEqual(self.liste("fiyatkarar"), [])
 
     def test_sorumlular(self):
         kisi = lambda rol, ad, yer="": {"rol": rol, "ad": ad, "unvan": "U", "yer": yer}

@@ -110,8 +110,8 @@ def hazirla():
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
-        dekont_yok, dogum_yok, tamam_yok, satinalma_yok, tarih_yok, yer_yok, islendi_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi"), yok("gorevli", "satinalma"), yok("temin", "ty"), yok("kurul", "yer"), yok("fiyatkarar", "islendi")
-    if dekont_yok or dogum_yok or tamam_yok or satinalma_yok or tarih_yok or yer_yok or islendi_yok:
+        dekont_yok, dogum_yok, tamam_yok, satinalma_yok, tarih_yok, yer_yok, islendi_var = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi"), yok("gorevli", "satinalma"), yok("temin", "ty"), yok("kurul", "yer"), not yok("fiyatkarar", "islendi")
+    if dekont_yok or dogum_yok or tamam_yok or satinalma_yok or tarih_yok or yer_yok or islendi_var:
         yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
     if dekont_yok:
         dekont_alani_ekle()
@@ -132,9 +132,13 @@ def hazirla():
     if yer_yok:
         with closing(baglan()) as b, b:
             b.execute("ALTER TABLE kurul ADD COLUMN yer TEXT NOT NULL DEFAULT ''")
-    if islendi_yok:  # eski kararlar 0 ile başlar, fiyatları ilk okumada listeye işlenir
+    if islendi_var:  # 1.27 fiyat kararlarını listeye işliyordu; vazgeçildi
+        onceki = isyurdu.kararsiz_yedek(YEDEKLER)
         with closing(baglan()) as b, b:
-            b.execute("ALTER TABLE fiyatkarar ADD COLUMN islendi INTEGER NOT NULL DEFAULT 0")
+            b.execute("BEGIN")
+            if onceki:
+                isyurdu.karar_fiyatlarini_geri_al(b, *onceki)
+            b.execute("ALTER TABLE fiyatkarar DROP COLUMN islendi")
     gunluk = YEDEKLER / f"gunluk-{date.today().isoformat()}.db"
     if not gunluk.exists():
         yedekle(gunluk)
