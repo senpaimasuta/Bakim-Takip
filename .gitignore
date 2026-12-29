@@ -4,6 +4,8 @@ build*/
 dist/
 yeni/
 surumler/
+kurtarma/
+yayin/
 Veri/
 *.db
 *.spec

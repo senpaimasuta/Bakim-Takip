@@ -23,11 +23,11 @@ GOR, DUZENLE, SIL = 1, 2, 3  # 0: göremez. Her düzey bir öncekini kapsar
 BOLUM_ADI = {"atolyeler": "Atölyeler & Fiyatlar", "fiyatkararlari": "Fiyat Kararları", "maliyetler": "Maliyetler", "ihaleler": "İhaleler & Alımlar",
              "temin": "Doğrudan Temin", "rehber": "Telefon Rehberi", "notlar": "Notlar & Ajanda", "genel": "Sözleşmeler"}  # web'deki BOLUM ile aynı
 TUR_BOLUM = {**dict.fromkeys(("kalem", "firma", "sozlesme", "gider", "bakim", "odeme", "dosya"), "genel"), "rehber": "rehber", "atolye": "atolyeler", "urun": "atolyeler",
-             "maliyet": "maliyetler", "ihale": "ihaleler", "notlar": "notlar", "gorevli": "temin", "satinalma": "temin", "temin": "temin",
+             "maliyet": "maliyetler", "ihale": "ihaleler", "notlar": "notlar", "gorevli": "temin", "satinalma": "temin", "sorumlu": "temin", "temin": "temin",
              "fiyatkarar": "fiyatkararlari", "kurul": "fiyatkararlari"}
 # Bir bölümün formu başka bölümün kaydından seçim yapıyorsa, o bölümü göremeyene yalnız gereken alanlar gider: tür -> (isteyen bölümler, alanlar ya da hepsi)
 BAGLI = {"atolye": (("temin", "fiyatkararlari"), ("id", "ad", "sef", "yedek1", "yedek2")), "urun": (("fiyatkararlari",), None), "gorevli": (("fiyatkararlari",), None),
-         "rehber": (("atolyeler", "temin", "fiyatkararlari"), ("id", "grup", "ad")), "maliyet": (("fiyatkararlari",), ("id", "yil", "imzalar"))}
+         "rehber": (("atolyeler", "temin", "fiyatkararlari"), ("id", "grup", "ad")), "maliyet": (("fiyatkararlari",), ("id", "yil", "imzalar")), "kurul": (("temin", "maliyetler"), None)}
 
 OTURUM = {}  # anahtar -> {"id": kullanıcı, "kapandi": penceresi kapandı mı}. Program kapanınca silinir
 DENEME = {}  # kullanıcı adı -> [yanlış sayısı, son deneme]

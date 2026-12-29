@@ -19,9 +19,13 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.25"
+SURUM = "1.26"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.26", "2026-12-29", ["İşyurdundan sorumlu 2. Müdür ve İdare Memuru bir kez seçilir; yeni fiyat kararı, doğrudan temin ve maliyette seçili gelir, değiştirilebilir.",
+                            "Fiyat listesi atölye atölye ayrı alınabilir; çıktısı panodaki sarı başlıklı tablo düzenindedir.",
+                            "Fiyat Listesi'ne Tabloya Dök düğmesi eklendi: aynı tabloyu Excel dosyası olarak verir.",
+                            "Doğrudan Temin'e Excel'den Al sekmesi eklendi: örnek dosya doldurulup seçilince dosyalar topluca eklenir."]),
     ("1.25", "2026-12-28", ["Doğrudan Temin'e Alım Dökümü sekmesi eklendi: hangi atölyeye neler alındığı, birim fiyatları ve toplam tutarı görülür, yazdırılır.",
                             "Döküm 1, 2, 3, 6 aylık, yıllık, tek bir ay ya da seçilen iki tarih arası için alınabilir."]),
     ("1.24", "2026-12-25", ["Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",

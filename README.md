@@ -3,7 +3,7 @@
 Kayıtları bilgisayarda tutan, internetsiz de çalışan Windows programı.
 
 - **Sözleşmeler:** yıllık bakım ve onarım sözleşmeleri, aylık bakım takibi, geciken bakım uyarısı, evrak saklama, parçalı ödemeler, arşiv ve yazdırılabilir hesap özeti.
-- **Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi:** elle girilir ya da Excel dosyalarından aktarılır.
+- **Atölyeler ve Fiyatlar, Maliyetler, İhaleler, Telefon Rehberi:** elle girilir ya da Excel dosyalarından aktarılır. Fiyat listesi atölye atölye yazdırılır ya da Excel tablosu olarak alınır.
 - **Fiyat Kararları, Doğrudan Temin, Notlar ve Ajanda:** yazdırılabilir kararlar ve evraklar, takvim ve notlar.
 - **Kullanıcılar (isteğe bağlı):** bir yönetici ve bölüm bölüm yetki verilen personel. Yönetici hesabı oluşturulmadıkça program şifresiz açılır. `Veri` klasörü şifrelenmez.
 
@@ -24,10 +24,10 @@ Python 3.12 gerekir.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
-.\.venv\Scripts\python -m unittest test_sunucu test_isyurdu.Isyurdu test_kullanici.Kullanici
+.\.venv\Scripts\python -m unittest test_sunucu test_isyurdu.Isyurdu test_kullanici.Kullanici test_tablolar
 .\derle.ps1
 ```
 
-`derle.ps1`, masaüstündeki `İşyurdu Satın Alma` klasörüne programı, masaüstüne de kurulum dosyasını koyar. Klasörün önceden var olması gerekir. Yeni sürümde `guncelle.py` içindeki `SURUM` artırılır; exe ile `surum.json` depoya **aynı kayıtta** yüklenir.
+`derle.ps1`, kurulum dosyasını `yayin` klasörüne koyar. Masaüstünde `İşyurdu Satın Alma` klasörü varsa oradaki programı da yeniler. Yeni sürümde `guncelle.py` içindeki `SURUM` artırılır; exe ile `surum.json` depoya **aynı kayıtta** yüklenir.
 
 Simgeler: [Lucide](https://lucide.dev) (ISC lisansı).

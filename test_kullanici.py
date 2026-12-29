@@ -210,7 +210,7 @@ class Kullanici(unittest.TestCase):
         turler = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const TUR_BOLUM = \{(.*?)\};", k)[1]))
         for tur, b in turler.items():
             self.assertEqual(kullanici.TUR_BOLUM[tur], b)
-        self.assertEqual({t for t, b in kullanici.TUR_BOLUM.items() if b != "genel"} - set(turler), {"satinalma", "kurul"})
+        self.assertEqual({t for t, b in kullanici.TUR_BOLUM.items() if b != "genel"} - set(turler), {"satinalma", "kurul", "sorumlu"})
 
 
 if __name__ == "__main__":

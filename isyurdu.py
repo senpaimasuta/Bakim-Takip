@@ -8,6 +8,7 @@ import re
 from contextlib import closing
 from datetime import date, datetime
 
+import tablolar
 import sunucu as s  # karşılıklı içe aktarma: s.* yalnız fonksiyonların içinde kullanılır
 
 SEMA = """
@@ -45,7 +46,8 @@ CREATE TABLE IF NOT EXISTS fiyatkarar (
   id INTEGER PRIMARY KEY AUTOINCREMENT, atolye_id INTEGER REFERENCES atolye(id) ON DELETE SET NULL, atolye TEXT NOT NULL,
   karar_tarihi TEXT NOT NULL, karar_no TEXT NOT NULL DEFAULT '', gecerlilik TEXT NOT NULL, gundem TEXT NOT NULL, metin TEXT NOT NULL,
   kdv INTEGER NOT NULL, dahil_goster INTEGER NOT NULL DEFAULT 1, kalemler TEXT NOT NULL, imzacilar TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS kurul (id INTEGER PRIMARY KEY AUTOINCREMENT, rol TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, unvan TEXT NOT NULL DEFAULT '');  -- fiyat kararlarında kendiliğinden gelen imzacılar
+CREATE TABLE IF NOT EXISTS kurul (id INTEGER PRIMARY KEY AUTOINCREMENT, rol TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, unvan TEXT NOT NULL DEFAULT '',
+  yer TEXT NOT NULL DEFAULT '');  -- fiyat kararlarında kendiliğinden gelen imzacılar; yer: doğrudan temindeki görevi
 """
 TABLOLAR = {"rehber": "id", "atolye": "id", "urun": "atolye_id, id", "maliyet": "yil DESC, id", "ihale": "tarih DESC, id", "notlar": "tarih, saat, id",
             "gorevli": "id", "temin": "t1 DESC, id DESC", "fiyatkarar": "karar_tarihi DESC, id DESC", "kurul": "id"}
@@ -228,14 +230,19 @@ def satinalma_kaydet(b, v):
 GOREVLER = ("talep", "mudur", *(g + n for g in ("alim", "asil", "yedek") for n in "012"))
 
 
+def temin_no(no, t1):
+    """2026-3 ve 03 -> 3: yalnız sıra saklanır, yılı lüzum tarihinden gelir. Başka biçimdeki numara olduğu gibi kalır."""
+    m = re.fullmatch(r"(?:(\d{4})\s*-\s*)?0*([1-9]\d*)", no, re.A)
+    return m[2] if m and m[1] in (None, t1[:4]) else no
+
+
 def temin_kaydet(b, v):
     """Doğrudan temin dosyası. fiyat: yaklaşık maliyet için üç firmanın fiyatı; piyasa: tutanakta değiştirilen fiyat ya da None."""
     a = {"no": s.metin(v, "no", "Doğrudan temin no", en_cok=60), "yer": s.metin(v, "yer", "Ne için istenildiği", True), "tertip": s.metin(v, "tertip", "Bütçe tertibi", en_cok=60),
          "t1": s.tarih_al(v, "t1", "Lüzum tarihi"), "son": s.tarih_al(v, "son", "Son teklif tarihi", False), "t2": s.tarih_al(v, "t2", "Onay tarihi", False),
          "t3": s.tarih_al(v, "t3", "Muayene tarihi", False),
          "ty": s.tarih_al(v, "ty", "Yaklaşık maliyet tarihi", False), "tp": s.tarih_al(v, "tp", "Tutanak tarihi", False)}
-    if (m := re.fullmatch(r"(?:(\d{4})\s*-\s*)?0*([1-9]\d*)", a["no"], re.A)) and m[1] in (None, a["t1"][:4]):
-        a["no"] = m[2]  # yalnız sıra saklanır, yılı lüzum tarihinden gelir
+    a["no"] = temin_no(a["no"], a["t1"])
     uclu = lambda k, alan: (list(k.get(alan) or []) + [None] * 3)[:3]
     fiyat = lambda x, ad: s.kurus({"f": x}, "f", f"{ad} fiyatı")
     kalemler = []
@@ -251,6 +258,43 @@ def temin_kaydet(b, v):
     firmalar = [s.metin({"f": x}, "f", "Firma adı") for x in uclu(v, "firmalar")]
     gorevliler = {k: gorevli_al(b, g.get(k)) for k in GOREVLER}
     return s.yaz(b, "temin", v.get("id"), {**a, "firmalar": paket(firmalar), "kalemler": paket(kalemler), "gorevliler": paket(gorevliler)})
+
+
+def atolye_kisi(yazi):
+    """Atölye kaydındaki "Ad SOYAD (İKM)" -> ad ve unvan (İ.K.M.); web'deki atolyeKisi ile aynı."""
+    m = re.fullmatch(r"(.*?)\s*(?:\(([^)]*)\))?", yazi.strip())
+    u = (m[2] or "").strip()
+    return {"ad": m[1], "unvan": ".".join(u) + "." if 2 <= len(u) <= 5 and u.isalpha() and u.isupper() else u}
+
+
+def varsayilan_gorevliler(b, atolye=None):
+    """Excel'den alınan dosyanın görevlileri; web'deki yeni dosya formuyla (EK_FORM.temin) aynı kurallar."""
+    kisiler = [dict(x) for x in b.execute("SELECT * FROM gorevli ORDER BY id")]
+    son = b.execute("SELECT gorevliler FROM temin ORDER BY id DESC LIMIT 1").fetchone()
+    g = {k: d if any(x["id"] == d for x in kisiler) else 0 for k, d in (json.loads(son["gorevliler"]) if son else {}).items() if k in GOREVLER}
+    g.update(talep=0, asil1=0, asil2=0)
+    if mudur := next((k["id"] for k in kisiler if re.search(r"kurumu? müdürü(?! yard)", s.sade(k["unvan"]))), 0):
+        g["mudur"] = mudur
+    if any(k["satinalma"] for k in kisiler):
+        g.update({f"alim{n}": next((k["id"] for k in kisiler if k["satinalma"] == n + 1), 0) for n in range(3)})
+    adi = lambda d: s.sade(d["ad"] if isinstance(d, dict) else next((k["ad"] for k in kisiler if k["id"] == d), ""))
+    for k in b.execute("SELECT * FROM kurul WHERE yer <> '' ORDER BY id").fetchall():
+        ayni = [x for x in kisiler if s.sade(x["ad"]) == s.sade(k["ad"])]
+        kim = next((x["id"] for x in ayni if SORUMLU[k["rol"]].match(s.sade(x["unvan"]))), None) or (ayni[0]["id"] if ayni else {"ad": k["ad"], "unvan": k["unvan"]})
+        for x in grubu(k["yer"]):
+            if g.get(x) and adi(g[x]) == s.sade(k["ad"]):
+                g[x] = 0
+        g[k["yer"]] = kim
+    if atolye:
+        def bul(yazi):
+            k = atolye_kisi(yazi)
+            return k["ad"] and (gorevli_bul(b, k["ad"], k["unvan"]) or gorevli_bul(b, k["ad"], "") or k)
+        g["talep"] = g["asil1"] = bul(atolye["sef"])
+        g["asil2"] = bul(atolye["yedek1"])
+        for x in ("asil0", "yedek0", "yedek1", "yedek2"):  # aynı kişi hem üye hem başkan ya da yedek olmasın
+            if g.get(x) and adi(g[x]) in {adi(g[y]) for y in ("asil1", "asil2") if g[y]}:
+                g[x] = 0
+    return g
 
 
 def temin_tarihleri_ekle(b):
@@ -321,9 +365,34 @@ def imzaci_al(v, alan):
 
 
 def kurul_kaydet(b, v):
-    l = imzaci_al(v, "uyeler")
+    l, yer = imzaci_al(v, "uyeler"), {k["rol"]: k["yer"] for k in b.execute("SELECT rol, yer FROM kurul")}
     b.execute("DELETE FROM kurul")
-    b.executemany("INSERT INTO kurul (rol, ad, unvan) VALUES (?, ?, ?)", [(k["rol"], k["ad"], k["unvan"]) for k in l])
+    b.executemany("INSERT INTO kurul (rol, ad, unvan, yer) VALUES (?, ?, ?, ?)", [(k["rol"], k["ad"], k["unvan"], yer.get(k["rol"], "")) for k in l])
+    return 0
+
+
+SORUMLU = {"mudur2": re.compile(r"(kurum |işyurdu )?(2\.?|ikinci) ?müdürü?$"), "idare": re.compile(r"idare memuru")}
+SORUMLU_YER = ("", "mudur", "alim0", "alim1", "alim2", "asil0", "yedek0", "yedek1", "yedek2")  # asil1 ve asil2 atölyenin kendi görevlileridir
+
+
+def grubu(yer):
+    """Aynı komisyonun yerleri; bir kişi ikisinde birden olamaz."""
+    return [g for g in GOREVLER if g.rstrip("012") in (("alim",) if yer.startswith("alim") else ("mudur",) if yer == "mudur" else ("asil", "yedek"))]
+
+
+def sorumlu_kaydet(b, v):
+    """İşyurdundan sorumlu 2. Müdür ve İdare Memuru: yeni karar, doğrudan temin ve maliyette kendiliğinden gelir. Öbür karar imzacıları değişmez."""
+    l, yer = imzaci_al(v, "uyeler"), {k["rol"]: k.get("yer") or "" for k in satirlar(v, "uyeler")}
+    if any(k["rol"] not in SORUMLU or yer[k["rol"]] not in SORUMLU_YER for k in l):
+        raise s.Hata("Seçim okunamadı. Sayfayı yenileyip tekrar deneyin.")
+    secilen = [yer[k["rol"]] for k in l if yer[k["rol"]]]
+    if len(set(secilen)) < len(secilen):
+        raise s.Hata("Doğrudan teminde ikisi aynı yere seçilemez.")
+    for x in b.execute("SELECT ad FROM kurul WHERE rol NOT IN ('mudur2', 'idare')"):
+        if any(s.sade(x["ad"]) == s.sade(k["ad"]) for k in l):
+            raise s.Hata(f"{x['ad']}, Fiyat Kararları'ndaki Karar İmzacıları'nda başka bir görevde seçili. Önce orada değiştirin.")
+    b.execute("DELETE FROM kurul WHERE rol IN ('mudur2', 'idare')")
+    b.executemany("INSERT INTO kurul (rol, ad, unvan, yer) VALUES (?, ?, ?, ?)", [(k["rol"], k["ad"], k["unvan"], yer[k["rol"]]) for k in l])
     return 0
 
 
@@ -351,7 +420,7 @@ def fiyatkarar_kaydet(b, v):
     return s.yaz(b, "fiyatkarar", v.get("id"), {**a, "kalemler": paket(kalemler), "imzacilar": paket(imzacilar)})
 
 
-KAYDET = {"fiyatkarar": fiyatkarar_kaydet, "kurul": kurul_kaydet, "gorevli": gorevli_kaydet, "satinalma": satinalma_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
+KAYDET = {"fiyatkarar": fiyatkarar_kaydet, "kurul": kurul_kaydet, "sorumlu": sorumlu_kaydet, "gorevli": gorevli_kaydet, "satinalma": satinalma_kaydet, "temin": temin_kaydet, "notlar": not_kaydet, "rehber": rehber_kaydet, "atolye": atolye_kaydet, "urun": urun_kaydet, "maliyet": maliyet_kaydet, "ihale": ihale_kaydet}
 
 
 # ---------- Excel'e aktarma ----------
@@ -360,10 +429,15 @@ def kalem_toplami(l):
     return sum(round(k["miktar"] * k["fiyat"]) for k in l)
 
 
-def excel(tur):
+def excel(tur, atolye=""):
+    """-> (dosyanın adı, içeriği). atolye yalnız fiyat listesinde (urun) kullanılır."""
     from openpyxl import Workbook
+    if tur == "temin":
+        return EXCEL_ADI[tur], tablolar.temin_ornegi()
     with closing(s.baglan()) as b:
         v = oku(b)
+    if tur == "urun":
+        return tablolar.fiyat_tablosu(v, atolye)
     kitap = Workbook()
     kitap.remove(kitap.active)
     gun = lambda t: datetime.strptime(t, "%Y-%m-%d") if t else None
@@ -397,10 +471,10 @@ def excel(tur):
         raise s.Hata("Liste tanınmadı.")
     c = io.BytesIO()
     kitap.save(c)
-    return c.getvalue()
+    return EXCEL_ADI[tur], c.getvalue()
 
 
-EXCEL_ADI = {"rehber": "Telefon Rehberi", "atolye": "Atölyeler ve Fiyatlar", "maliyet": "Maliyetler", "ihale": "İhaleler"}
+EXCEL_ADI = {"rehber": "Telefon Rehberi", "atolye": "Atölyeler ve Fiyatlar", "maliyet": "Maliyetler", "ihale": "İhaleler", "urun": "Fiyat Listesi", "temin": "Doğrudan Temin Örneği"}
 
 
 # ---------- Excel'den aktarma ----------
@@ -490,7 +564,7 @@ class Aktarma:
     def ekle(self, tur, v, ayni=False, ad=""):
         """Kayıt formla aynı denetimden geçer; geçemeyen satır atlanır ve nedeni gösterilir."""
         if self.izin is not None and tur not in self.izin:
-            m = f"{EXCEL_ADI.get(tur, EXCEL_ADI['atolye'])}: bu bölüme kayıt ekleme yetkiniz yok, satırları aktarılmadı."
+            m = f"{'Doğrudan Temin' if tur == 'temin' else EXCEL_ADI['atolye' if tur == 'urun' else tur]}: bu bölüme kayıt ekleme yetkiniz yok, satırları aktarılmadı."
             if m not in self.uyarilar:
                 self.uyarilar.append(m)
             return None
@@ -753,7 +827,8 @@ class Aktarma:
                 return self.ihale(sf)
             if re.search(r"ATÖLYESİ\s*\(?\s*KDV\s*%", h):
                 return self.fiyat(sf)
-        self.taninmayan.append(ad)
+        if not tablolar.temin_sayfasi(self, ad, sf):
+            self.taninmayan.append(ad)
 
 
 def aktar(icerik, izin=None):

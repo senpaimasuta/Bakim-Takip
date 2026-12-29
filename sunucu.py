@@ -110,8 +110,8 @@ def hazirla():
         if not b.execute("SELECT 1 FROM kalem").fetchone():
             b.executemany("INSERT INTO kalem (anahtar, ad) VALUES (?, ?)", ILK_KALEMLER)
         yok = lambda tablo, alan: alan not in [s["name"] for s in b.execute(f"PRAGMA table_info({tablo})")]
-        dekont_yok, dogum_yok, tamam_yok, satinalma_yok, tarih_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi"), yok("gorevli", "satinalma"), yok("temin", "ty")
-    if dekont_yok or dogum_yok or tamam_yok or satinalma_yok or tarih_yok:
+        dekont_yok, dogum_yok, tamam_yok, satinalma_yok, tarih_yok, yer_yok = yok("dosya", "odeme_id"), yok("firma", "dogum_tarihi"), yok("ihale", "tamamlandi"), yok("gorevli", "satinalma"), yok("temin", "ty"), yok("kurul", "yer")
+    if dekont_yok or dogum_yok or tamam_yok or satinalma_yok or tarih_yok or yer_yok:
         yedekle(YEDEKLER / f"guncelleme-oncesi-{datetime.now():%Y-%m-%d-%H%M%S}.db")
     if dekont_yok:
         dekont_alani_ekle()
@@ -129,6 +129,9 @@ def hazirla():
         with closing(baglan()) as b, b:
             b.execute("BEGIN")
             isyurdu.temin_tarihleri_ekle(b)
+    if yer_yok:
+        with closing(baglan()) as b, b:
+            b.execute("ALTER TABLE kurul ADD COLUMN yer TEXT NOT NULL DEFAULT ''")
     gunluk = YEDEKLER / f"gunluk-{date.today().isoformat()}.db"
     if not gunluk.exists():
         yedekle(gunluk)
@@ -650,8 +653,8 @@ class Istek(BaseHTTPRequestHandler):
         if u.path == "/api/liste":
             if s.get("tur") in isyurdu.EXCEL_ADI:
                 kisi.gerek(kullanici.TUR_BOLUM[s["tur"]], kullanici.GOR)
-            govde = isyurdu.excel(s.get("tur", ""))
-            return self.indir(govde, f"{isyurdu.EXCEL_ADI[s['tur']]} {date.today():%d.%m.%Y}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            ad, govde = isyurdu.excel(s.get("tur", ""), s.get("atolye", ""))
+            return self.indir(govde, f"{ad} {date.today():%d.%m.%Y}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if u.path == "/api/yedek":
             kisi.yonetici_gerek()
             return self.indir(tam_yedek(), f"İşyurdu Satın Alma Yedek {datetime.now():%Y-%m-%d %H%M}.zip", "application/zip")
