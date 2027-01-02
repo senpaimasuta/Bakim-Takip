@@ -19,9 +19,10 @@ from pathlib import Path
 
 import kurulum
 
-SURUM = "1.28"
+SURUM = "1.29"
 # Programdaki "Güncelleme Notları" sayfası. En yeni sürüm en üstte; yeni sürümde buraya bir satır eklenir.
 NOTLAR = [
+    ("1.29", "2027-01-02", ["Doğrudan teminde Birim Fiyat Araştırması evrakından Miktarı sütunu kaldırıldı; fiyat 1 birim üzerinden sorulur."]),
     ("1.28", "2026-12-29", ["Fiyat kararları yeniden yalnız belge olarak kaydedilir, atölyenin fiyat listesini değiştirmez (1.27'deki değişiklik geri alındı).",
                             "1.27'nin değiştirdiği fiyatlar güncellemeden önceki haline döner; sonradan elle değiştirilen fiyatlara dokunulmaz."]),
     ("1.26", "2026-12-29", ["İşyurdundan sorumlu 2. Müdür ve İdare Memuru bir kez seçilir; yeni fiyat kararı, doğrudan temin ve maliyette seçili gelir, değiştirilebilir.",

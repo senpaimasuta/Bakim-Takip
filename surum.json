@@ -1,8 +1,9 @@
 {
- "surum": "1.28",
- "boyut": 10272284,
- "sha256": "8590fbc6685ca874ce8f54543e3d324bdb7b5c06ef8f77d27d11f5f437d47138",
+ "surum": "1.29",
+ "boyut": 10274066,
+ "sha256": "c95df119244bddc83ddeeb8d402b1c5d6e236824d63920af42359da3eb5b8029",
  "yenilikler": [
+  "Doğrudan teminde Birim Fiyat Araştırması evrakından Miktarı sütunu kaldırıldı; fiyat 1 birim üzerinden sorulur.",
   "Fiyat kararları yeniden yalnız belge olarak kaydedilir, atölyenin fiyat listesini değiştirmez (1.27'deki değişiklik geri alındı).",
   "1.27'nin değiştirdiği fiyatlar güncellemeden önceki haline döner; sonradan elle değiştirilen fiyatlara dokunulmaz.",
   "İşyurdundan sorumlu 2. Müdür ve İdare Memuru bir kez seçilir; yeni fiyat kararı, doğrudan temin ve maliyette seçili gelir, değiştirilebilir.",
@@ -11,7 +12,6 @@
   "Doğrudan Temin'e Excel'den Al sekmesi eklendi: örnek dosya doldurulup seçilince dosyalar topluca eklenir.",
   "Doğrudan Temin'e Alım Dökümü sekmesi eklendi: hangi atölyeye neler alındığı, birim fiyatları ve toplam tutarı görülür, yazdırılır.",
   "Döküm 1, 2, 3, 6 aylık, yıllık, tek bir ay ya da seçilen iki tarih arası için alınabilir.",
-  "Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır.",
-  "Yönetici istediği zaman personel ekler; her bölüm için göremez, görür, düzenler ya da siler diye yetki seçer."
+  "Kullanıcılar eklendi: yönetici hesabı oluşturulunca program kullanıcı adı ve şifreyle açılır."
  ]
 }
