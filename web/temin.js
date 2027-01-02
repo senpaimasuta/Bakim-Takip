@@ -50,7 +50,7 @@ const EVRAK = {   // tarih: evrakın kendi ekranında girilen tarihi (kayıttaki
 
   arastirma: { ad: "Birim Fiyat Araştırması", yaz: (t, y) => `<div class="tc buyuk">${TEMIN_TC}</div>` + evBas("BİRİM FİYAT PİYASA ARAŞTIRMASIDIR") +
     `<p class="p">İşyurdu İhale Yetkilisince fiyat araştırması yapmak üzere görevlendirilmemiz nedeniyle, aşağıda cinsi ve nev’i belirtilen emtiaların KDV hariç beher fiyatının bildirilmesi rica olunur. ${bosTarih(t.t1)}</p>` + y.imza(ALIM) +
-    evTablo(["Sıra No", "Malın cinsi ve nev’i", "Miktarı", "Birimi", "Birim fiyatı (KDV hariç)"], evBos(y.liste.map(r => [...r, ""]))) +
+    evTablo(["Sıra No", "Malın cinsi ve nev’i", "Birimi", "Birim fiyatı (KDV hariç)"], evBos(y.liste.map(([sira, ad, , birim]) => [sira, ad, birim, ""]))) +
     `<table class="kase"><tr><td>Satın Alınacak Mal veya Hizmet Muayene ve Kabul Komisyonunun tespitinden sonra teslim alınacaktır. Mal veya Hizmet bedeli peşin ödenecektir. Fiyatlara KDV hariç yazılacaktır.<br>KDV Hariç Toplam bedel üzerinden ‰9,48 Damga Vergisi, İhale sahibinden kesilecektir.<br>Mallar Açık Cezaevimiz İşyurdunda Teslim alınacaktır.</td><td class="c"><b>Oda / Firmanın<br>Adı veya Ticaret Ünvanı - Kaşe İmza</b></td></tr></table>` },
 
   yaklasik: { ad: "Yaklaşık Maliyet", tarih: ["ty", "Yaklaşık Maliyet Tarihi"], yatay: true, fiyatli: true, yaz: (t, y) => `<div class="tc">${TEMIN_TC}</div>` + evBas("YAKLAŞIK MALİYET HESAP CETVELİ") +
